@@ -1,4 +1,4 @@
-import { SETTINGS_DEFINITION } from './spotlight-settings-action.js';
+import { settingsActionDefinition } from './spotlight-settings-action.js';
 import { TRANSIENT_ACTION_DEFINITION } from './arcify-transient-actions-ui.js';
 import { SPLIT_ACTION_DEFINITIONS } from './arcify-split-actions-ui.js';
 import { archiveActionDefinition } from './arcify-archive-actions-ui.js';
@@ -205,7 +205,7 @@ export class SpotlightUtils {
     // Format result for display (moved from SearchEngine and duplicated code)
     static formatResult(result, mode, activeGroupName = null) {
         if (result.type === 'bookmark-folder-action') return { title: result.title, subtitle: result.metadata.folder.path, action: 'Browse folder', icon: 'folder' };
-        if (result.type === 'spotlight-settings-action') return SETTINGS_DEFINITION;
+        if (result.type === 'spotlight-settings-action') return settingsActionDefinition(result);
         if (result.type === 'arcify-transient-action') return { ...TRANSIENT_ACTION_DEFINITION, subtitle: `${TRANSIENT_ACTION_DEFINITION.subtitle} • ${result.metadata?.transientAction?.url || ''}` };
         if (result.type === 'arcify-split-action') return SPLIT_ACTION_DEFINITIONS[result.metadata?.splitAction?.command] || { title: 'Unavailable Split action', subtitle: '', action: '' };
         if (result.type === 'arcify-archive-action') return archiveActionDefinition(result);
