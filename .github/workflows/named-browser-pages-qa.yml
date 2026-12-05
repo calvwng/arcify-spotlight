@@ -1,0 +1,64 @@
+name: Composed browser pages native QA
+on:
+  pull_request:
+    branches: [review/spotlight-named-browser-pages-20261205]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  native-command:
+    if: github.repository == 'calvwng/arcify-spotlight' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/spotlight-named-pages-composed-20261205'
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ['e0fda1d343d6d76c4ce93b9f75fe6281c705f784', 'e57d2c66629cb2e14559d7d99b9a886c6aab08dd']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CI: 'true'
+      SPOTLIGHT_PRODUCT_HEAD: ${{ matrix.product }}
+      PRODUCT_ROOT: ${{ github.workspace }}/spotlight
+      ARCIFY_QA_ROOT: ${{ github.workspace }}/arcify-helper
+    defaults:
+      run:
+        working-directory: spotlight
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.product }}
+          persist-credentials: false
+          path: spotlight
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: qa
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: calvwng/arcify
+          ref: e450979184b35a3ac7e2353595e441e14bad5755
+          persist-credentials: false
+          path: arcify-helper
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build and verify exact Spotlight package
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          npm ci
+          npm run build
+          npm run zip
+          mkdir -p test-results/named-browser-pages
+          GITHUB_SHA="$SPOTLIGHT_PRODUCT_HEAD" python3 scripts/verify-package.py arcify-spotlight.zip dist manifest.json > test-results/named-browser-pages/verified-package.json
+      - name: Exercise the installed standalone package in sandboxed Chrome
+        run: xvfb-run --auto-servernum node "$GITHUB_WORKSPACE/qa/test/native/named-browser-pages-hosted.mjs"
+      - name: Retain synthetic receipt
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-pages-${{ matrix.product }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: spotlight/test-results/named-browser-pages/receipt.json
+          if-no-files-found: warn
+          retention-days: 7
