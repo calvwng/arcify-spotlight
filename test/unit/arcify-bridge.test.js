@@ -1,3 +1,4 @@
+import { handleBridgeResult } from '../../shared/arcify-bridge-actions.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArcifyBridgeClient, PEER_STORAGE_KEY, validateSnapshot } from '../../shared/arcify-bridge.js';
 import {
@@ -332,5 +333,39 @@ describe('Arcify request validation', () => {
             expect(() => validateRequest({ ...valid, ...change }, ['launch'])).toThrow(expect.objectContaining({ code: 'INVALID_REQUEST' }));
         }
         expect(() => validateRequest({ ...valid, version: 2 }, ['launch'])).toThrow(expect.objectContaining({ code: 'VERSION_MISMATCH' }));
+    });
+});
+
+
+describe('final hello named Space uniqueness fence', () => {
+    const result = { type:'arcify-space', title:'Focus on Work', url:'', metadata:{ focusSpaceName:'Work',
+        arcifyBridge:{kind:'space',peerId:PEER_ID,windowId:WINDOW_ID,spaceId:'work'} } };
+    const ctx = { windowId:WINDOW_ID, tabId:21 };
+    afterEach(()=>vi.unstubAllGlobals());
+    function setup(change) {
+        const api=fakeApi(); vi.stubGlobal('chrome',api); const client=new ArcifyBridgeClient(api,50);
+        let helloCount=0;
+        api.runtime.sendMessage.mockImplementation((peer,req,callback)=>{
+            const snap=snapshot(req.windowId);
+            if(req.command==='hello'&&++helloCount===2)change(snap);
+            callback(responseFor(req,'arcify',{ok:true,extensionId:peer,snapshot:snap,...(req.command==='activateSpace'?{tabId:21}:{})}));
+        });
+        return {api,client};
+    }
+    it.each([
+        snap=>{snap.spaces[0].name='Renamed';},
+        snap=>{snap.spaces.push({id:'other',name:'WORK',color:'green',tabIds:[],pinnedTabIds:[],temporaryTabIds:[]});}
+    ])('rejects a conflicting second authenticated hello before any activateSpace dispatch',async change=>{
+        const {api,client}=setup(change);
+        await expect(handleBridgeResult(client,api,result,'new-tab',ctx)).rejects.toMatchObject({code:'STALE_RESULT'});
+        expect(api.runtime.sendMessage.mock.calls.map(([,request])=>request.command)).toEqual(['hello','hello']);
+    });
+    it('sends the same existing activation when both authenticated reads agree',async()=>{
+        const {api,client}=setup(()=>{});
+        await expect(handleBridgeResult(client,api,result,'new-tab',ctx)).resolves.toMatchObject({command:'activateSpace',tabId:21});
+        const requests=api.runtime.sendMessage.mock.calls.map(([,request])=>request);
+        expect(requests.map(r=>r.command)).toEqual(['hello','hello','activateSpace']);
+        expect(requests[2]).toMatchObject({command:'activateSpace',spaceId:'work',windowId:WINDOW_ID});
+        expect(requests[2]).not.toHaveProperty('focusSpaceName');
     });
 });

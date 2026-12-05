@@ -150,7 +150,7 @@ describe('exact named Space activation freshness',()=>{
     it('reuses existing activateSpace only for the exact uniquely named identity in a fresh snapshot',async()=>{
         bridge.snapshot.mockResolvedValue({...snapshot,spaces});
         await handleBridgeResult(bridge,api,named(),'new-tab',context);
-        expect(bridge.request).toHaveBeenCalledExactlyOnceWith('activateSpace',2,{spaceId:'work'},peerId);
+        expect(bridge.request).toHaveBeenCalledExactlyOnceWith('activateSpace',2,{spaceId:'work'},peerId,null,null,'Work');
     });
     it.each([
         [{id:'work',name:'Renamed'}],

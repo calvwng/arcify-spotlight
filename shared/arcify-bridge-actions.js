@@ -116,7 +116,9 @@ export async function handleBridgeResult(bridge, api, result, mode, context) {
         }
         const response = await (command === 'openRoutedTab'
             ? bridge.request(command, windowId, payload, peerId, context.routing)
-            : bridge.request(command, windowId, payload, peerId, ...(context.helper ? [null, context.helper] : [])));
+            : command === 'activateSpace' && result.metadata.focusSpaceName !== undefined
+                ? bridge.request(command, windowId, payload, peerId, null, context.helper || null, result.metadata.focusSpaceName)
+                : bridge.request(command, windowId, payload, peerId, ...(context.helper ? [null, context.helper] : [])));
         if (!response) throw new ArcifyBridgeError('DISCONNECTED', 'Arcify connection changed. Try again.');
         return { handled: true, command, tabId: response.tabId };
     });

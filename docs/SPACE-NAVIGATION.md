@@ -14,8 +14,7 @@ Both commands open a destination picker with no preselected Space. Choices use e
 Type **Focus on [Space name]**. When the complete paired snapshot has exactly one
 case-insensitive, Unicode-normalized full name match, Spotlight offers a direct
 `Focus on …` result. It uses the existing exact-ID workspace activation path;
-a fresh background snapshot must still uniquely name the same Space before
-dispatch. Missing or ambiguous names are not guessed. Ordinary web search stays
+both the initial fresh background snapshot and the final already-fetched authenticated hello snapshot must still uniquely name the same Space before dispatch. This does not make a name change after the last read atomic with browser activation. Missing or ambiguous names are not guessed. Ordinary web search stays
 available.
 
 An explicit **Choose another Space named …** result can also appear when matching
