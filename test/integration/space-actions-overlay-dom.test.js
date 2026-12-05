@@ -145,3 +145,11 @@ describe('local Spotlight settings in production overlay',()=>{
  });
  it('paired settings distinguishes local settings from Arcify settings',async()=>{await open();type('settings');await flush();expect(frame().querySelectorAll('[data-result-type="spotlight-settings-action"]')).toHaveLength(1);expect([...frame().querySelectorAll('[data-result-type="arcify-space-action"]')].filter(r=>r.textContent.includes('Open Arcify settings'))).toHaveLength(1);});
 });
+
+it.each([false,true])('launches local command reference from overlay with pairing=%s without bridge mutation',async paired=>{
+ if(!paired){scope=null;chromeMock.storage.local.get.mockResolvedValue({});}await open();type('Spotlight commands');await flush();
+ const first=frame().querySelector('[data-testid="spotlight-result"]');expect(first.textContent).toContain('Spotlight commands');expect(first.classList.contains('selected')).toBe(true);
+ expect(frame().querySelector('[data-result-type="search-query"]')).not.toBeNull();
+ fire(input(),'keydown');await flush();
+ expect(calls.filter(m=>m.action==='spotlightOpenCommandReference')).toHaveLength(1);expect(calls.filter(m=>m.action==='arcifyBridgeOpenSettings')).toHaveLength(0);expect(calls.filter(m=>m.action==='spotlightHandleResult')).toHaveLength(0);expect(mutations()).toHaveLength(0);
+});

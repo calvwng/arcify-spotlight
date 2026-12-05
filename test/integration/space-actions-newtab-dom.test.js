@@ -267,3 +267,12 @@ describe('local Spotlight settings in production New Tab',()=>{
  });
  it('paired settings has one Spotlight action plus distinct Arcify action',async()=>{await open();type('settings');await flush();expect(page.resultsContainer.querySelectorAll('[data-result-type="spotlight-settings-action"]')).toHaveLength(1);expect(rows().filter(r=>r.textContent.includes('Open Arcify settings'))).toHaveLength(1);type('Arcify settings');expect(page.resultsContainer.querySelector('[data-result-type="spotlight-settings-action"]')).toBeNull();});
 });
+
+it.each([false,true])('launches local command reference from New Tab with pairing=%s without bridge mutation',async paired=>{
+ if(!paired){scope=null;chromeMock.storage.local.get.mockResolvedValue({});}await open();type('Spotlight commands');await flush();
+ expect(page.resultsContainer.querySelector('[data-result-type="spotlight-settings-action"]').textContent).toContain('Spotlight commands');
+ expect(page.selectionManager.getSelectedResult().metadata.localReference).toBe(true);
+ expect(page.resultsContainer.querySelector('[data-result-type="search-query"]')).not.toBeNull();
+ key('Enter');await flush();
+ expect(requests('spotlightOpenCommandReference')).toHaveLength(1);expect(requests('arcifyBridgeOpenSettings')).toHaveLength(0);expect(requests('spotlightHandleResult')).toHaveLength(0);expect(mutation).not.toHaveBeenCalled();
+});

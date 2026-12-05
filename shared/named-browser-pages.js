@@ -8,14 +8,22 @@ const pages = new Map([
     ['history', 'chrome://history/'],
     ['settings', 'chrome://settings/']
 ]);
+const titleFor = name => `Open browser ${name}`;
 
+// The reference uses the same names and fixed destinations as live matching.
+export function namedBrowserPageReferenceEntries() {
+    return Array.from(pages, ([name, destination]) => ({
+        query: titleFor(name), title: titleFor(name), note: `Navigate to ${destination} using the current Spotlight mode.`
+    }));
+}
 export function namedBrowserPageResult(query) {
     if (typeof query !== 'string') return null;
-    const match = /^(?:open |show )?browser (bookmarks|downloads|history|settings)$/.exec(query.trim().toLowerCase());
-    if (!match) return null;
+    const match = /^(?:open |show )?browser ([a-z]+)$/.exec(query.trim().toLowerCase());
+    const destination = match && pages.get(match[1]);
+    if (!destination) return null;
     return {
-        type: ResultType.URL_SUGGESTION, title: `Open browser ${match[1]}`,
-        url: pages.get(match[1]), domain: '', favicon: null,
+        type: ResultType.URL_SUGGESTION, title: titleFor(match[1]),
+        url: destination, domain: '', favicon: null,
         metadata: { originalInput: query.trim() }
     };
 }

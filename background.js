@@ -1,3 +1,4 @@
+import { openCommandReference } from './shared/command-reference-navigation.js';
 import { installArcifyFolderMessages } from './shared/arcify-folder-actions.js';
 import { installFolderMessages } from './shared/folder-search.js';
 import { createHelperSourceCapture, installHelperSourceValidation } from './shared/helper-source.js';
@@ -202,9 +203,14 @@ function isOptionsSender(sender) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (!['arcifyBridgeStatus', 'arcifyBridgeConfigure', 'arcifyBridgeOpenSettings'].includes(message.action)) return false;
+    if (!['arcifyBridgeStatus', 'arcifyBridgeConfigure', 'arcifyBridgeOpenSettings', 'spotlightOpenCommandReference'].includes(message.action)) return false;
     (async () => {
         try {
+            if (message.action === 'spotlightOpenCommandReference') {
+                await openCommandReference(chrome, sender);
+                sendResponse({ success: true });
+                return;
+            }
             if (message.action === 'arcifyBridgeOpenSettings') {
                 await chrome.runtime.openOptionsPage();
                 sendResponse({ success: true });

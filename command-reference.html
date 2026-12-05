@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcify Spotlight · Command reference</title>
+    <meta name="color-scheme" content="light dark">
+    <script src="shared/options-appearance.js"></script>
+    <link rel="icon" href="assets/icon.png" type="image/png">
+    <link rel="stylesheet" href="options.css">
+</head>
+<body>
+    <main class="settings">
+        <header>
+            <p class="eyebrow">Arcify Spotlight</p>
+            <h1>Spotlight commands</h1>
+            <p>Type a sample phrase in Spotlight to find its action. Select the intended result and press Enter. Commands appear only when their context supports them.</p>
+            <p><a href="options.html">Spotlight settings</a></p>
+        </header>
+        <section class="card" aria-labelledby="shortcut-heading">
+            <h2 id="shortcut-heading">Your keyboard shortcuts</h2>
+            <dl id="assigned-shortcuts" aria-live="polite"></dl>
+            <p class="hint">These are Spotlight’s current browser-reported extension shortcut assignments, not browser-reserved hotkeys or proof the browser will deliver every key. To change them, open <code>chrome://extensions/shortcuts</code> in the browser’s address bar. Reload this page after changing assignments.</p>
+        </section>
+        <div id="command-reference-list"></div>
+        <noscript>Enable JavaScript to see the command reference.</noscript>
+    </main>
+    <script type="module" src="command-reference.js"></script>
+</body>
+</html>
