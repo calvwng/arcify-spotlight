@@ -1,3 +1,4 @@
+import { isFolderResult } from './shared/folder-search.js';
 import { FolderActionController } from './shared/folder-actions-ui.js';
 import { isRoutedUrlSubmission } from './shared/routed-open-source.js';
 import { trustedActionGesture } from './shared/arcify-space-actions-ui.js';
@@ -383,7 +384,7 @@ async function activateSpotlightNow(spotlightTabMode, options) {
         selectionInvalidated = false;
         archiveDefaultRefresh.reset();
         manuallySelected = true;
-        if (isSidebarResult(result) || isSpaceActionResult(result) || isTabActionResult(result) || isArchiveResult(result) || isSplitActionResult(result) || isTransientActionResult(result)) return;
+        if (isFolderResult(result) || isSidebarResult(result) || isSpaceActionResult(result) || isTabActionResult(result) || isArchiveResult(result) || isSplitActionResult(result) || isTransientActionResult(result)) return;
         if (result && result.metadata && result.metadata.query) {
             // For search/autocomplete suggestions, use the query
             input.value = result.metadata.query;
@@ -401,13 +402,14 @@ async function activateSpotlightNow(spotlightTabMode, options) {
         selectionInvalidated = false;
     });
     sidebarCommand = new SidebarCommandController({ showError: bridgeStatus.showError, showSuccess: bridgeStatus.showSuccess, onChange: () => updateDisplay() });
-    folderActions = new FolderActionController({ parent: resultsContainer.parentElement, input, onChange: () => updateDisplay(), showError: bridgeStatus.showError });
+    folderActions = new FolderActionController({ parent: resultsContainer.parentElement, input, onChange: () => updateDisplay(true), showError: bridgeStatus.showError });
     spaceActions = new SpaceActionController({ parent: resultsContainer.parentElement, input, showError: bridgeStatus.showError, showSuccess: bridgeStatus.showSuccess, onChange: () => updateDisplay() });
     tabActions = new TabActionController({ parent: resultsContainer.parentElement, input, showError: bridgeStatus.showError, showSuccess: bridgeStatus.showSuccess, onChange: () => updateDisplay() });
     archiveActions = new ArchiveActionController({ parent: resultsContainer.parentElement, input, showError: bridgeStatus.showError, showSuccess: bridgeStatus.showSuccess, onChange: () => updateDisplay() });
     splitActions = new SplitActionController({ parent: resultsContainer.parentElement, input, showError: bridgeStatus.showError, showSuccess: bridgeStatus.showSuccess, onChange: () => updateDisplay() });
     transientActions = new TransientActionController({ parent: resultsContainer.parentElement, input, showError: bridgeStatus.showError, showSuccess: bridgeStatus.showSuccess, onChange: () => updateDisplay() });
     const liveResults = mountLiveTabResults({
+        onFoldersChanged: () => folderActions.invalidateFolderList(),
         isActive: () => !spotlightClosed,
         onInvalidate: removedTabIds => {
             searchQueryId++;
@@ -534,7 +536,7 @@ async function activateSpotlightNow(spotlightTabMode, options) {
     }
 
     // Update the display with combined results
-    function updateDisplay() {
+    function updateDisplay(folderRefresh = false) {
         if (spotlightClosed) return;
         const previousResults = currentResults;
         const previous = selectionManager.getSelectedResult();
@@ -544,7 +546,13 @@ async function activateSpotlightNow(spotlightTabMode, options) {
         });
         if (isSidebarResult(previous) && !sidebarCommand?.peerId || isSpaceActionResult(previous) && !spaceActions?.matches(previous) || isTabActionResult(previous) && !tabActions?.matches(previous) || isArchiveResult(previous) && !archiveActions?.matches(previous) && !refreshingArchiveDefault || isSplitActionResult(previous) && !splitActions?.matches(previous) || isTransientActionResult(previous) && !transientActions?.matches(previous)) selectionInvalidated = true;
         currentResults = combineResults();
-        selectionManager.updateResults(currentResults, { preserveSelection: manuallySelected });
+        const keepFolder = folderRefresh && isFolderResult(previous);
+        selectionManager.updateResults(currentResults, { preserveSelection: manuallySelected || keepFolder });
+        if (keepFolder) {
+            // Later async suggestions must not undo an identity-preserving refresh.
+            manuallySelected = true;
+            if (selectionManager.selectedIndex < 0) selectionInvalidated = true;
+        }
         if (!manuallySelected && !typedQuery && (isSidebarResult(currentResults[0]) || isSpaceActionResult(currentResults[0]) || isTabActionResult(currentResults[0]) || isArchiveResult(currentResults[0]) || isSplitActionResult(currentResults[0]) || isTransientActionResult(currentResults[0]))) selectionManager.selectedIndex = -1;
         const archiveSelection = archiveDefaultRefresh.resolve(currentResults, archiveActions);
         if (archiveSelection) {
@@ -653,7 +661,7 @@ async function activateSpotlightNow(spotlightTabMode, options) {
     SharedSpotlightLogic.setupResultClickHandling(
         resultsContainer,
         (result, index, event) => {
-            if ((isSidebarResult(result) || isSpaceActionResult(result) || isTabActionResult(result) || isArchiveResult(result) || isSplitActionResult(result) || isTransientActionResult(result)) && event?.isTrusted !== true) return;
+            if ((isFolderResult(result) || isSidebarResult(result) || isSpaceActionResult(result) || isTabActionResult(result) || isArchiveResult(result) || isSplitActionResult(result) || isTransientActionResult(result)) && event?.isTrusted !== true) return;
             selectionInvalidated = false;
             manuallySelected = true;
             selectionManager.selectedIndex = index;

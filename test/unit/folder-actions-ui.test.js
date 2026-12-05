@@ -70,3 +70,60 @@ it('cannot reopen a dismissed panel when post-save refresh completes late', asyn
  expect(resolveRefresh).toBeTypeOf('function');controller.close();resolveRefresh({success:true,folders:[]});await saving;
  expect(parent.querySelector('[role=dialog]')).toBeNull();controller.dispose();spy.mockRestore();
 });
+
+function liveHarness({ privatePage = false } = {}) {
+ document.body.innerHTML = '<main><input></main>';
+ const parent=document.querySelector('main'), input=parent.querySelector('input'), queued=[];
+ const api={extension:{inIncognitoContext:privatePage}, runtime:{id:'self',getURL:path=>'chrome-extension://self/'+path,
+  sendMessage:vi.fn(async msg=>{
+   if(msg.command==='list')return new Promise(resolve=>queued.push(folders=>resolve({success:true,folders})));
+   if(msg.action==='arcifyFolderContext')return {success:true,scope:{context:{ancestors:[{id:'1'}],syncTabGroups:false,bookmarkFolderId:'1',folder:{id:'2',parentId:'1',title:'Areas'}}}};
+   return {success:true,folder:{id:msg.id,title:'Areas',parentId:'1'},children:[]};
+  })}};
+ const controller=new FolderActionController({api,parent,input});
+ return {controller,parent,api,notify:()=>controller.invalidateFolderList(),queued};
+}
+const areas=path=>[{id:'2',parentId:'1',title:'Areas',path}];
+
+it('ignores stale lists, defers hidden notifications and completions after disposal',async()=>{
+ const vis=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ const {controller,notify,queued}=liveHarness();
+ try {
+  const first=controller.ready;
+  notify();expect(queued).toHaveLength(2);
+  queued[1](areas('Current / Areas'));await controller.ready;
+  queued[0](areas('Obsolete / Areas'));await first;
+  expect(controller.results('Areas')[0].metadata.folder.path).toBe('Current / Areas');
+  vis.mockReturnValue('hidden');notify();notify();expect(queued).toHaveLength(2);
+  vis.mockReturnValue('visible');document.dispatchEvent(new Event('visibilitychange'));expect(queued).toHaveLength(3);
+  controller.dispose();notify();expect(queued).toHaveLength(3);
+  queued[2](areas('Late / Areas'));await controller.ready;expect(controller.folders[0].path).toBe('Current / Areas');
+ } finally {controller.dispose();vis.mockRestore();}
+});
+it('does not request private folder data on startup or passive changes', async()=>{
+ const {controller,api,notify}=liveHarness({privatePage:true});
+ try {notify();await controller.ready;expect(api.runtime.sendMessage).not.toHaveBeenCalled();}
+ finally {controller.dispose();}
+});
+it('retains a management draft and sends no write on passive path changes',async()=>{
+ const vis=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ const {controller,parent,api,notify,queued}=liveHarness();
+ try {
+  queued[0](areas('Old / Areas'));await controller.ready;await controller.browse('2');await controller.manage('2','renameSavedFolder');
+  const input=parent.querySelector('[aria-label="Folder name"]');input.value='Not saved yet';
+  notify();queued[1](areas('New / Areas'));await controller.ready;
+  expect(parent.querySelector('[aria-label="Folder name"]')).toBe(input);expect(input.value).toBe('Not saved yet');
+  expect(document.activeElement).toBe(input);expect(api.runtime.sendMessage.mock.calls.some(([m])=>m.action==='arcifyFolderAction')).toBe(false);
+ } finally {controller.dispose();vis.mockRestore();}
+});
+it('prefers a live explicit browse path over a stale cached row and reconciles the search index',async()=>{
+ let listReads=0;
+ const {controller,parent}=setup(async m=>{
+  if(m.command==='list')return {success:true,folders:areas(++listReads===1?'Old / Areas':'Moved / Areas')};
+  return {success:true,folder:{id:'2',title:'Areas',path:'Moved / Areas',parentId:'1'},children:[]};
+ });
+ await controller.ready;await controller.browse('2');
+ expect(parent.querySelector('h3').textContent).toBe('Moved / Areas');await controller.ready;
+ expect(controller.results('open Areas')[0].metadata.folder.path).toBe('Moved / Areas');
+ expect(listReads).toBe(2);controller.dispose();
+});

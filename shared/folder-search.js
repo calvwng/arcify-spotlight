@@ -1,14 +1,15 @@
 import { FuseSearchService } from './fuse-search-service.js';
 
 export const FOLDER_RESULT_TYPE = 'bookmark-folder-action';
+export const isFolderResult = result => result?.type === FOLDER_RESULT_TYPE;
 export function flattenFolders(tree) {
     const folders = [];
-    const visit = (nodes, ancestors = []) => {
+    const visit = (nodes, ancestors = [], parentId) => {
         for (const node of nodes || []) {
             if (node.url) continue;
             const path = [...ancestors, node.title || 'Bookmarks'];
-            if (node.id !== '0') folders.push({ id: node.id, title: node.title || 'Bookmarks', path: path.join(' / ') });
-            visit(node.children, node.id === '0' ? ancestors : path);
+            if (node.id !== '0') folders.push({ id: node.id, parentId, title: node.title || 'Bookmarks', path: path.join(' / ') });
+            visit(node.children, node.id === '0' ? ancestors : path, node.id);
         }
     };
     visit(tree);
@@ -22,6 +23,23 @@ export function folderResults(folders, query) {
             metadata: { folder: item, matchScore } }));
 }
 
+// Explicit browse must not depend on delivery of a previous bookmark event.
+// Read only the selected folder's ancestors, not a second full bookmark tree.
+async function currentFolderPath(bookmarks, folder) {
+    const titles = [], seen = new Set();
+    let node = folder;
+    while (node && node.id !== '0') {
+        if (node.url || seen.has(node.id)) throw new Error('Folder location changed. Search again.');
+        seen.add(node.id);
+        titles.push(node.title || 'Bookmarks');
+        if (!node.parentId || node.parentId === '0') break;
+        const [parent] = await bookmarks.get(node.parentId);
+        if (!parent || parent.id !== node.parentId) throw new Error('Folder location changed. Search again.');
+        node = parent;
+    }
+    return titles.reverse().join(' / ');
+}
+
 /** Local-only bookmark reads and explicit navigation. Never bulk-open or mutate a folder. */
 export function installFolderMessages(api, { openBookmark, resolveSource } = {}) {
     api.runtime.onMessage.addListener((message, sender, respond) => {
@@ -33,7 +51,10 @@ export function installFolderMessages(api, { openBookmark, resolveSource } = {})
             if (typeof message.id !== 'string' || !/^\d+$/.test(message.id)) throw new Error('Invalid folder.');
             const [folder] = await api.bookmarks.get(message.id);
             if (!folder || folder.url) throw new Error('This folder no longer exists. Search again.');
-            if (message.command === 'children') return { folder, children: await api.bookmarks.getChildren(folder.id) };
+            if (message.command === 'children') {
+                const [path, children] = await Promise.all([currentFolderPath(api.bookmarks, folder), api.bookmarks.getChildren(folder.id)]);
+                return { folder: { ...folder, path }, children };
+            }
             if (message.command === 'manage') {
                 await api.tabs.create({ url: `chrome://bookmarks/?id=${encodeURIComponent(folder.id)}`, ...(source.windowId ? { windowId: source.windowId } : {}) });
                 return {};

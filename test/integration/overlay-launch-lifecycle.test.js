@@ -207,6 +207,29 @@ afterEach(async () => {
 });
 
 describe('paired launch real overlay lifecycle (mock Chrome/native dialog boundary)', () => {
+    it('refreshes real overlay folder rows through the worker without restoring an older query', async () => {
+        const root = { id: '0', title: '', children: [
+            { id: '1', title: 'Work', children: [{ id: '2', title: 'Areas' }, { id: '3', title: 'Notes' }] }
+        ] };
+        chromeMock.bookmarks.getTree.mockResolvedValue([root]);
+        await launch();
+        const doc = frameDocument(), field = input();
+        Object.defineProperty(doc, 'visibilityState', { configurable: true, value: 'visible' });
+        const type = text => { field.value = text; field.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true })); };
+        const rows = () => [...doc.querySelectorAll('[data-result-type="bookmark-folder-action"]')].map(el => el.textContent);
+        type('open Areas');
+        await vi.waitFor(() => expect(rows().join('|')).toContain('Work / Areas'));
+        let release; const delayed = new Promise(done => { release = done; });
+        chromeMock.bookmarks.getTree.mockImplementation(() => delayed);
+        for (const [changed] of chromeMock.bookmarks.onChanged.addListener.mock.calls) changed('1', { title: 'Studio' });
+        await vi.waitFor(() => expect(chromeMock.tabs.sendMessage).toHaveBeenCalledWith(tab.id, { action: 'spotlightBookmarkFoldersChanged' }));
+        type('open Notes');
+        root.children[0].title = 'Studio'; release([root]);
+        await vi.waitFor(() => expect(rows().join('|')).toContain('Studio / Notes'));
+        expect(rows().join('|')).not.toContain('Studio / Areas');
+        expect(field.value).toBe('open Notes'); expectOpen();
+    });
+
     it('keeps an already-open tracked overlay visible, focused, and intact after teardown time', async () => {
         expect(await launch()).toMatchObject({ ok: true });
         const original = host();

@@ -1,11 +1,30 @@
-import { FOLDER_RESULT_TYPE, folderResults } from './folder-search.js';
+import { isFolderResult, folderResults } from './folder-search.js';
 import { trustedActionGesture } from './arcify-space-actions-ui.js';
 
 export class FolderActionController {
     constructor({ api = chrome, parent, input, newTab = false, onChange = () => {}, showError = () => {} }) {
         Object.assign(this, { api, parent, input, newTab, onChange, showError });
         this.folders = []; this.revision = 0; this.disposed = false; this.pending = false;
+        // List snapshots and explicit panel operations are independent generations:
+        // a passive bookmark event must not dismiss a browse or a rename draft.
+        this.listRevision = 0;
+        this.doc = parent.ownerDocument;
+        this.resumeFolderList = () => {
+            if (!this.disposed && this.listDirty && this.doc.visibilityState !== 'hidden') {
+                this.listDirty = false;
+                this.ready = this.prepare();
+            }
+        };
+        if (!api.extension?.inIncognitoContext) {
+            this.doc.addEventListener('visibilitychange', this.resumeFolderList);
+        }
         this.ready = this.prepare();
+    }
+    invalidateFolderList() {
+        if (this.disposed || this.api.extension?.inIncognitoContext) return;
+        this.listRevision++;
+        this.listDirty = true;
+        this.resumeFolderList();
     }
     async request(command, fields = {}) {
         const response = await this.api.runtime.sendMessage({ action: 'spotlightFolders', command, ...fields, ...(this.tabId ? { tabId: this.tabId } : {}) });
@@ -13,31 +32,63 @@ export class FolderActionController {
         return response;
     }
     async prepare() {
-        const revision = ++this.revision;
-        if (this.api.extension?.inIncognitoContext) return;
-        try {
-            if (this.newTab && this.api.tabs?.getCurrent) this.tabId = (await this.api.tabs.getCurrent())?.id;
-            const { folders } = await this.request('list'); if (!this.disposed && revision === this.revision) { this.folders = folders; this.onChange(); } }
+        try { await this.refreshList(); }
         catch { /* Ordinary search remains available when bookmarks are unavailable. */ }
+    }
+    async refreshList() {
+        const revision = ++this.listRevision;
+        if (this.disposed || this.api.extension?.inIncognitoContext) return;
+        if (this.newTab && this.api.tabs?.getCurrent && !this.tabId) this.tabId = (await this.api.tabs.getCurrent())?.id;
+        if (this.disposed || revision !== this.listRevision) return;
+        const { folders } = await this.request('list');
+        if (this.disposed || revision !== this.listRevision || !Array.isArray(folders)) return;
+        this.folders = folders;
+        this.appliedListRevision = revision;
+        if (this.browseView) {
+            const current = folders.find(item => item.id === this.browseView.id);
+            if (current) this.updateBrowseLocation(current);
+            else {
+                this.restore(); this.input.focus();
+                this.showError('This folder no longer exists. Search again.');
+            }
+        }
+        this.onChange();
+    }
+    updateBrowseLocation(folder) {
+        const view = this.browseView;
+        view.heading.textContent = folder.path || folder.title;
+        this.panel.setAttribute('aria-label', `Browse ${folder.title}`);
+        if (folder.parentId != null) view.parentId = folder.parentId;
     }
     results(query) { return this.disposed ? [] : folderResults(this.folders, query); }
     invoke(result, event) {
-        if (result?.type !== FOLDER_RESULT_TYPE) return false;
+        if (!isFolderResult(result)) return false;
         if (!this.disposed && !this.pending && trustedActionGesture(event)) this.operation = this.browse(result.metadata.folder.id);
         return true;
     }
     async browse(id) {
         const revision = ++this.revision;
+        const listAtStart = this.appliedListRevision;
         this.pending = true;
         try {
             const [{ folder, children }, management] = await Promise.all([this.request('children', { id }), this.managementContext(id).catch(() => null)]);
             if (this.disposed || revision !== this.revision) return;
+            const location = this.folders.find(item => item.id === id);
+            if (!location && listAtStart !== this.appliedListRevision) throw new Error('This folder no longer exists. Search again.');
             this.panel?.remove();
             const doc = this.parent.ownerDocument;
             const panel = doc.createElement('section'); this.panel = panel;
             panel.className = 'spotlight-folder-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', `Browse ${folder.title}`);
             Object.assign(panel.style, { position: 'relative', maxHeight: '420px', zIndex: '10', background: 'var(--spotlight-bg, #202124)', color: 'inherit', padding: '16px', overflow: 'auto', borderRadius: '12px' });
-            const heading = doc.createElement('h3'); heading.textContent = this.folders.find(item => item.id === id)?.path || folder.title; panel.append(heading);
+            const heading = doc.createElement('h3'); panel.append(heading);
+            const view = this.browseView = { id, heading, parentId: folder.parentId };
+            const newerList = listAtStart !== this.appliedListRevision;
+            this.updateBrowseLocation(newerList && location ? location : folder.path ? folder : location || folder);
+            if (folder.path && location?.path !== folder.path) {
+                // A missed event can leave sibling rows stale, too. Reconcile the
+                // whole search index once without blocking this explicit browse.
+                this.ready = this.prepare();
+            }
             const add = (label, action) => {
                 const button = doc.createElement('button'); button.type = 'button'; button.textContent = label;
                 Object.assign(button.style, { display: 'block', margin: '6px 0', padding: '8px', width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit', background: '#414141', border: '1px solid #888', borderRadius: '6px', cursor: 'pointer' });
@@ -45,7 +96,7 @@ export class FolderActionController {
                 panel.append(button); return button;
             };
             const close = add('Back to search', () => this.close());
-            if (folder.parentId && folder.parentId !== '0') add('↑ Parent folder', () => this.browse(folder.parentId));
+            if (view.parentId && view.parentId !== '0') add('↑ Parent folder', () => this.browse(view.parentId));
             if (management?.scope) {
                 if (id === management.scope.context.bookmarkFolderId || management.scope.context.ancestors.length === 1 && !management.scope.context.syncTabGroups) add('Create subfolder…', () => this.manage(id, 'createChildFolder'));
                 else { const limit = doc.createElement('p'); limit.textContent = 'Subfolders unavailable here: Arcify allows two folder levels, and nesting requires native group sync off.'; panel.append(limit); }
@@ -75,7 +126,7 @@ export class FolderActionController {
                 for (const [child] of this.hiddenChildren) { child.inert = true; child.hidden = true; }
             }
             this.parent.append(panel); close.focus();
-        } catch (error) { if (!this.disposed) this.reportError(error.message); }
+        } catch (error) { if (!this.disposed && revision === this.revision) this.reportError(error.message); }
         finally { this.pending = false; }
     }
     async managementContext(folderId) {
@@ -88,6 +139,7 @@ export class FolderActionController {
         if (!response?.success || !response.scope) throw new Error(response?.error || 'Inline management requires a paired Arcify build and a folder in the selected Space.');
         const scope = response.scope;
         const panel = this.panel, doc = panel.ownerDocument;
+        this.browseView = null; // Never replace a management form/draft during passive refresh.
         panel.replaceChildren();
         const heading = doc.createElement('h3'); heading.textContent = command === 'deleteEmptyFolder' ? `Delete empty folder “${scope.context.folder.title}”?` : command === 'createChildFolder' ? 'Create subfolder' : command === 'moveSavedFolderToSpace' ? 'Move folder to another Space' : 'Rename folder'; panel.append(heading);
         const name = doc.createElement('input'); name.type = 'text'; name.maxLength = 256; name.setAttribute('aria-label', 'Folder name');
@@ -114,9 +166,7 @@ export class FolderActionController {
                 const result = await this.api.runtime.sendMessage({ action: 'arcifyFolderAction', command, scope, fields: command === 'deleteEmptyFolder' ? { confirmed: true } : command === 'moveSavedFolderToSpace' ? { destination: {spaceId: target.spaceId, bookmarkFolderId: target.bookmarkFolderId} } : { title }, ...(this.tabId ? { tabId: this.tabId } : {}) });
                 if (this.disposed || revision !== this.revision) return;
                 if (!result?.success) throw new Error(result?.error || 'The folder action was not confirmed. Inspect it before trying again.');
-                const refreshed = await this.request('list');
-                if (this.disposed || revision !== this.revision) return;
-                this.folders = refreshed.folders; this.onChange();
+                await this.refreshList();
                 if (this.disposed || revision !== this.revision) return;
                 await this.browse(command === 'deleteEmptyFolder' ? scope.context.folder.parentId : id);
             } catch (failure) { if (!this.disposed && revision === this.revision) error.textContent = failure.message; }
@@ -128,7 +178,11 @@ export class FolderActionController {
         (command === 'deleteEmptyFolder' ? cancel : command === 'moveSavedFolderToSpace' ? destination : name).focus();
     }
     reportError(message) { if (!this.panel) { this.showError(message); return; } const error = this.panel.ownerDocument.createElement('p'); error.setAttribute('role', 'alert'); error.textContent = message; this.panel.append(error); }
-    restore() { this.panel?.remove(); this.panel = null; for (const [child, inert, hidden] of this.hiddenChildren || []) { child.inert = inert; child.hidden = hidden; } this.hiddenChildren = null; }
+    restore() { this.browseView = null; this.panel?.remove(); this.panel = null; for (const [child, inert, hidden] of this.hiddenChildren || []) { child.inert = inert; child.hidden = hidden; } this.hiddenChildren = null; }
     close() { this.revision++; this.restore(); this.input.focus(); this.ready = this.prepare(); }
-    dispose() { this.disposed = true; this.revision++; this.restore(); }
+    dispose() {
+        this.disposed = true; this.revision++;
+        this.doc.removeEventListener('visibilitychange', this.resumeFolderList);
+        this.restore();
+    }
 }

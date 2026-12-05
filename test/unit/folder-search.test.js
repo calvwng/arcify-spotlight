@@ -33,3 +33,14 @@ it('uses resolved source window and rejects private helper reads', async () => {
  await send('manage',{id:'2',tabId:9},{id:'self'});expect(api.tabs.create).toHaveBeenCalledWith({url:'chrome://bookmarks/?id=2',windowId:42});
  resolveSource.mockRejectedValueOnce(new Error('Private window'));expect((await send('list',{tabId:9},{id:'self'})).success).toBe(false);expect(api.bookmarks.getTree).not.toHaveBeenCalled();
 });
+it('reads only the live ancestor chain when browsing a folder, even without a bookmark event', async () => {
+ const {api,send}=harness();
+ const nodes={'2':{id:'2',parentId:'7',title:'Areas'},'7':{id:'7',parentId:'1',title:'Renamed'},'1':{id:'1',parentId:'0',title:'Work'}};
+ api.bookmarks.get.mockImplementation(async id=>[nodes[id]]);
+ expect(await send('children',{id:'2'})).toMatchObject({success:true,folder:{id:'2',path:'Work / Renamed / Areas'}});
+ expect(api.bookmarks.get.mock.calls.map(([id])=>id)).toEqual(['2','7','1']);
+ expect(api.bookmarks.getTree).not.toHaveBeenCalled();
+ nodes['7'].parentId='2';
+ expect((await send('children',{id:'2'})).success).toBe(false);
+ expect(api.tabs.create).not.toHaveBeenCalled();
+});
