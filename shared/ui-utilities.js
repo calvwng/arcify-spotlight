@@ -3,7 +3,7 @@ import { TRANSIENT_ACTION_DEFINITION } from './arcify-transient-actions-ui.js';
 import { SPLIT_ACTION_DEFINITIONS } from './arcify-split-actions-ui.js';
 import { archiveActionDefinition } from './arcify-archive-actions-ui.js';
 import { tabActionDefinition } from './arcify-tab-actions-ui.js';
-import { ACTION_DEFINITIONS } from './arcify-space-actions-ui.js';
+import { spaceActionDefinition } from './arcify-space-actions-ui.js';
 /**
  * UI Utilities - Shared spotlight UI functions and formatting
  * 
@@ -146,7 +146,7 @@ export class SpotlightUtils {
     // Get favicon URL with fallback (consolidated from overlay.js and popup.js)
     static getFaviconUrl(result) {
         if (['bookmark-folder-action', 'spotlight-settings-action', 'arcify-space-action', 'arcify-tab-action', 'arcify-archive-action', 'arcify-split-action', 'arcify-transient-action'].includes(result.type)) {
-            const icon = result.type === 'bookmark-folder-action' ? 'folder' : result.type === 'spotlight-settings-action' ? 'settings' : result.type === 'arcify-transient-action' ? 'window' : result.type === 'arcify-split-action' ? 'split' : result.type === 'arcify-archive-action' ? 'archive' : result.type === 'arcify-tab-action' ? tabActionDefinition(result.metadata?.tabAction?.command, result.metadata?.tabAction?.scope?.context)?.icon : ACTION_DEFINITIONS[result.metadata?.spaceAction?.command]?.icon;
+            const icon = result.type === 'bookmark-folder-action' ? 'folder' : result.type === 'spotlight-settings-action' ? 'settings' : result.type === 'arcify-transient-action' ? 'window' : result.type === 'arcify-split-action' ? 'split' : result.type === 'arcify-archive-action' ? 'archive' : result.type === 'arcify-tab-action' ? tabActionDefinition(result.metadata?.tabAction?.command, result.metadata?.tabAction?.scope?.context)?.icon : spaceActionDefinition(result.metadata?.spaceAction)?.icon;
             const paths = {
                 window: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M6 7h1m2 0h1"/>',
                 split: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
@@ -211,7 +211,7 @@ export class SpotlightUtils {
         if (result.type === 'arcify-archive-action') return archiveActionDefinition(result);
         if (result.type === 'arcify-tab-action') return tabActionDefinition(result.metadata?.tabAction?.command, result.metadata?.tabAction?.scope?.context) || { title: 'Unavailable tab action', subtitle: '', action: '' };
         if (result.type === 'arcify-space-action') {
-            const definition = ACTION_DEFINITIONS[result.metadata?.spaceAction?.command];
+            const definition = spaceActionDefinition(result.metadata?.spaceAction);
             return definition || { title: 'Unavailable Arcify action', subtitle: '', action: '' };
         }
         if (result.type === 'arcify-sidebar-command') {
@@ -228,7 +228,7 @@ export class SpotlightUtils {
             const action = owner.kind === 'space' ? 'Switch Workspace'
                 : owner.kind === 'bookmark' ? 'Open Pinned Tab'
                 : owner.kind === 'favorite' ? (result.metadata.tabId ? 'Switch to Favorite' : 'Open Favorite') : 'Switch to Tab';
-            return { title: result.title, subtitle: owner.kind === 'space' ? 'Arcify workspace'
+            return { title: result.title, subtitle: owner.kind === 'space' ? result.metadata.focusSpaceName !== undefined ? 'Exact Space in current window' : 'Arcify workspace'
                 : owner.kind === 'favorite' ? `Saved Favorite • ${result.domain || result.url}` : result.domain, action };
         }
 

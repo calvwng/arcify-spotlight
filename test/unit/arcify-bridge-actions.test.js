@@ -142,3 +142,24 @@ describe('authoritative Arcify action routing', () => {
         expect(bridge.request).not.toHaveBeenCalled();
     });
 });
+
+
+describe('exact named Space activation freshness',()=>{
+    const named=()=>({...owned('space'),type:'arcify-space',metadata:{...owned('space').metadata,focusSpaceName:'Work'}});
+    const spaces=[{id:'work',name:'Work'},{id:'personal',name:'Personal'}];
+    it('reuses existing activateSpace only for the exact uniquely named identity in a fresh snapshot',async()=>{
+        bridge.snapshot.mockResolvedValue({...snapshot,spaces});
+        await handleBridgeResult(bridge,api,named(),'new-tab',context);
+        expect(bridge.request).toHaveBeenCalledExactlyOnceWith('activateSpace',2,{spaceId:'work'},peerId,null,null,'Work');
+    });
+    it.each([
+        [{id:'work',name:'Renamed'}],
+        [{id:'another',name:'Work'}],
+        [{id:'work',name:'Work'},{id:'another',name:'WORK'}],
+        []
+    ])('rejects changed or ambiguous names without a mutation or fallback %#',async stale=>{
+        bridge.snapshot.mockResolvedValue({...snapshot,spaces:stale});
+        await expect(handleBridgeResult(bridge,api,named(),'new-tab',context)).rejects.toMatchObject({code:'STALE_RESULT'});
+        expect(bridge.request).not.toHaveBeenCalled();expect(api.tabs.create).not.toHaveBeenCalled();
+    });
+});

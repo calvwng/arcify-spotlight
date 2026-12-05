@@ -1,3 +1,4 @@
+import { namedFocusMatches } from './space-focus-query.js';
 import { ROUTED_OPEN_FEATURE, HELPER_SOURCE_FEATURE } from './arcify-bridge-protocol.js';
 import { createFavoriteWitness } from './favorite-witness.js';
 /** Versioned, explicitly paired cross-extension transport. No workspace data is persisted. */
@@ -157,7 +158,7 @@ export class ArcifyBridgeClient {
         return trustedSender(sender, peerId);
     }
 
-    async request(command, windowId, payload = {}, expectedPeerId = null, routing = null, helper = null) {
+    async request(command, windowId, payload = {}, expectedPeerId = null, routing = null, helper = null, namedFocusName = undefined) {
         const peerId = await this.getPeerId();
         if (expectedPeerId && peerId !== expectedPeerId) fail('DISCONNECTED', 'Arcify pairing changed before the request. Search again.');
         if (!peerId) return null;
@@ -204,6 +205,14 @@ export class ArcifyBridgeClient {
         if (helper) {
             if (!hello.capabilities?.includes(HELPER_SOURCE_FEATURE)) fail('UNSUPPORTED', 'Update Arcify for safe helper opening. No page was opened.');
             await helper.check(); await checkPairing(); helper.assert();
+        }
+        // The negotiated hello is the most recent authenticated snapshot
+        // already available before this write. Recheck the explicit name there
+        // as well; a unique name may have changed since the caller's first read.
+        if (namedFocusName !== undefined) {
+            const matches = namedFocusMatches(hello.snapshot.spaces, namedFocusName);
+            if (command !== 'activateSpace' || matches.length !== 1 || matches[0].id !== payload.spaceId)
+                fail('STALE_RESULT', 'The named Space changed or is ambiguous. Search again or use Switch Space.');
         }
         const response = await sendBridgeRequest(peerId, command, { ...payload, windowId, ...(helper ? { helperSource: helper.source } : {}),
             ...((ordinary || shared || routed || helper) ? { supportedFeatures: [...(ordinary ? [GLOBAL_FAVORITES_FEATURE] : []), ...(shared ? ['sharedTodayV1'] : []), ...(routed ? [ROUTED_OPEN_FEATURE] : []), ...(helper ? [HELPER_SOURCE_FEATURE] : [])] } : {}) }, { role: 'arcify', timeout: this.timeoutMs });

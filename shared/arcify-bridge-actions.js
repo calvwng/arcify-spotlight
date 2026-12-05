@@ -1,3 +1,4 @@
+import { namedFocusMatches } from './space-focus-query.js';
 import { isRoutedUrlSubmission } from './routed-open-source.js';
 /** Route navigation through Arcify only while explicitly configured. */
 import { ArcifyBridgeError } from './arcify-bridge.js';
@@ -57,6 +58,12 @@ export async function handleBridgeResult(bridge, api, result, mode, context) {
             if (source?.windowId !== windowId) throw new ArcifyBridgeError('WRONG_WINDOW', 'The current tab moved to another window. Search again.');
             command = 'openFavorite'; payload = { favoriteId: favorite.id };
         } else if (owner?.kind === 'space') {
+            if (result.metadata.focusSpaceName !== undefined) {
+                const named = namedFocusMatches(snapshot.spaces, result.metadata.focusSpaceName);
+                if (named.length !== 1 || named[0].id !== owner.spaceId) {
+                    throw new ArcifyBridgeError('STALE_RESULT', 'The named Space changed or is ambiguous. Search again or use Switch Space.');
+                }
+            }
             command = 'activateSpace'; payload = { spaceId: owner.spaceId };
         } else if (owner?.kind === 'bookmark') {
             command = 'openBookmark'; payload = { spaceId: owner.spaceId, bookmarkId: owner.bookmarkId };
@@ -109,7 +116,9 @@ export async function handleBridgeResult(bridge, api, result, mode, context) {
         }
         const response = await (command === 'openRoutedTab'
             ? bridge.request(command, windowId, payload, peerId, context.routing)
-            : bridge.request(command, windowId, payload, peerId, ...(context.helper ? [null, context.helper] : [])));
+            : command === 'activateSpace' && result.metadata.focusSpaceName !== undefined
+                ? bridge.request(command, windowId, payload, peerId, null, context.helper || null, result.metadata.focusSpaceName)
+                : bridge.request(command, windowId, payload, peerId, ...(context.helper ? [null, context.helper] : [])));
         if (!response) throw new ArcifyBridgeError('DISCONNECTED', 'Arcify connection changed. Try again.');
         return { handled: true, command, tabId: response.tabId };
     });

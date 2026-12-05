@@ -276,3 +276,21 @@ it.each([false,true])('launches local command reference from New Tab with pairin
  key('Enter');await flush();
  expect(requests('spotlightOpenCommandReference')).toHaveLength(1);expect(requests('arcifyBridgeOpenSettings')).toHaveLength(0);expect(requests('spotlightHandleResult')).toHaveLength(0);expect(mutation).not.toHaveBeenCalled();
 });
+
+it('offers an explicit filtered picker for a named Space when the direct unique-snapshot row is unavailable',async()=>{
+ enableNavigation();scope.navigation.destinations.push({spaceId:'duplicate',bookmarkFolderId:'duplicate-root',name:'Personal'});
+ initialResults=[];await open();type('Focus on Personal');await flush();
+ expect(rows()[0].textContent).toContain('Choose another Space named Personal');
+ expect(page.resultsContainer.querySelector('[data-result-type="search-query"]')).not.toBeNull();
+ key('Enter');expect(destinationSelect().value).toBe('');expect(mutation).not.toHaveBeenCalled();
+ expect([...destinationSelect().options].map(v=>v.textContent)).toEqual(['Choose a Space…','Personal (target)','Personal (duplicate)']);
+ promptKey(destinationSelect(),'Enter');await flush();expect(mutation).not.toHaveBeenCalled();
+ destinationSelect().value='1';promptKey(destinationSelect(),'Enter');await page.spaceActions.operation;
+ expect(mutation).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({command:'switchSpace',fields:{destination:{spaceId:'duplicate',bookmarkFolderId:'duplicate-root'}}}));
+});
+it('does not treat a partial or missing name as a workspace command',async()=>{
+ enableNavigation();initialResults=[];await open();type('Focus on Pers');await flush();expect(rows()).toHaveLength(0);type('Focus on missing');await flush();expect(rows()).toHaveLength(0);
+});
+it('does not create a named workspace action without pairing',async()=>{
+ scope=null;chromeMock.storage.local.get.mockResolvedValue({});initialResults=[];await open();type('Focus on Personal');await flush();expect(rows()).toHaveLength(0);expect(page.resultsContainer.querySelector('[data-result-type="search-query"]')).not.toBeNull();
+});

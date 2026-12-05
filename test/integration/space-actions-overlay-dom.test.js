@@ -153,3 +153,14 @@ it.each([false,true])('launches local command reference from overlay with pairin
  fire(input(),'keydown');await flush();
  expect(calls.filter(m=>m.action==='spotlightOpenCommandReference')).toHaveLength(1);expect(calls.filter(m=>m.action==='arcifyBridgeOpenSettings')).toHaveLength(0);expect(calls.filter(m=>m.action==='spotlightHandleResult')).toHaveLength(0);expect(mutations()).toHaveLength(0);
 });
+
+it('keeps the exact named picker in the real overlay and never dispatches on an unchosen or cancelled match',async()=>{
+ withNavigation();scope.navigation.destinations.push({spaceId:'same',bookmarkFolderId:'same-root',name:'Personal'},{spaceId:'other',bookmarkFolderId:'other-root',name:'Other'});
+ await open();type('Focus on Personal');await flush();
+ const row=frame().querySelector('[data-result-type="arcify-space-action"]');
+ expect(row.textContent).toContain('Choose another Space named Personal');expect(frame().querySelector('[data-result-type="search-query"]')).not.toBeNull();
+ fire(input(),'keydown');const select=prompt().querySelector('select');
+ expect([...select.options].map(v=>v.textContent)).toEqual(['Choose a Space…','Personal (target)','Personal (same)']);expect(select.value).toBe('');
+ fire(prompt(),'keydown',{target:select});await flush();expect(mutations()).toHaveLength(0);
+ fire(prompt(),'keydown',{target:select,key:'Escape'});await flush();expect(prompt()).toBeNull();expect(mutations()).toHaveLength(0);expect(input().value).toBe('Focus on Personal');
+});

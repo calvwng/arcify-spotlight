@@ -1,5 +1,6 @@
 /** Renderer-only action choices and prompts. Navigation and sidebar gestures stay separate. */
 import { PEER_KEY, PAIRING_GENERATION_KEY, bridgeError } from './arcify-bridge-protocol.js';
+import { focusSpaceName, namedFocusMatches } from './space-focus-query.js';
 import { SPACE_NAVIGATION_COMMANDS, SPACE_ACTION_TYPE, isSpaceActionResult, validateActionScope, sameActionContext, validFolderTitle, exactKeys, validateActionResult } from './arcify-space-actions-protocol.js';
 export { isSpaceActionResult };
 export const ACTION_DEFINITIONS = {
@@ -10,6 +11,22 @@ export const ACTION_DEFINITIONS = {
     pinCurrentTab: { title: 'Pin current tab to this Space', subtitle: 'Save this exact Today tab as a Space pin', action: 'Pin tab', icon: 'pin', terms: ['pin', 'save', 'current', 'this', 'tab', 'to', 'space', 'arcify', 'the'] },
     removeCurrentPin: { title: 'Remove current saved Space pin', subtitle: 'Delete the saved bookmark • All linked tabs stay open as Today', action: 'Remove pin…', icon: 'remove', terms: ['remove', 'unpin', 'delete', 'current', 'this', 'saved', 'space', 'pin', 'tab', 'bookmark', 'arcify', 'from', 'the'] }
 };
+
+// The provider handles unique direct focus using the complete authoritative
+// snapshot. This is only an explicit picker alternative over eligible *other*
+// Spaces in the existing navigation context; never infer uniqueness from it.
+export function spaceActionDefinition(action) {
+    if (action?.command === 'switchSpace' && action.focusName !== undefined) {
+        const candidates = namedFocusMatches(action.scope?.navigation?.destinations, action.focusName);
+        if (!candidates.length) return undefined;
+        return {
+            ...ACTION_DEFINITIONS.switchSpace, title: 'Choose another Space named ' + action.focusName,
+            subtitle: 'Choose the exact matching destination • Current Space is excluded', action: 'Choose Space…'
+        };
+    }
+    return ACTION_DEFINITIONS[action?.command];
+}
+
 function oneEdit(a, b) {
     if (Math.abs(a.length - b.length) > 1) return false;
     let i = 0; while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
@@ -187,6 +204,15 @@ export class SpaceActionController {
     }
     results(query = '') {
         if (!this.scope || this.disposed) return [];
+        const focusName = focusSpaceName(query);
+        if (focusName !== null) {
+            const action = { command: 'switchSpace', scope: structuredClone(this.scope), focusName };
+            const definition = spaceActionDefinition(action);
+            // The direct exact-snapshot result ranks higher when it arrives.
+            // If it is unavailable or ambiguous, this row still requires a choice.
+            return definition ? [{ type: SPACE_ACTION_TYPE, title: definition.title, url: '', domain: '',
+                metadata: { spaceAction: action, matchScore: .75 } }] : [];
+        }
         return Object.entries(ACTION_DEFINITIONS).flatMap(([command, definition]) => {
             if (SPACE_NAVIGATION_COMMANDS.includes(command) && !this.scope.navigation?.destinations.length
                 || command === 'moveCurrentTodayTab' && this.scope.context.tab?.section !== 'today') return [];
@@ -201,7 +227,8 @@ export class SpaceActionController {
     matches(result) {
         const action = result?.metadata?.spaceAction;
         return isSpaceActionResult(result) && action && Object.hasOwn(ACTION_DEFINITIONS, action.command) && this.scope &&
-            sameActionContext(action.scope, this.scope);
+            sameActionContext(action.scope, this.scope) &&
+            (action.focusName === undefined || action.command === 'switchSpace' && namedFocusMatches(this.scope.navigation?.destinations, action.focusName).length > 0);
     }
     invoke(result, event) {
         if (!isSpaceActionResult(result)) return false;
@@ -215,7 +242,13 @@ export class SpaceActionController {
         try {
             let fields = {};
             if (['createSpaceFolder', 'removeCurrentPin', ...SPACE_NAVIGATION_COMMANDS].includes(action.command)) {
-                fields = await this.prompt.show(action.command, action.scope.context, action.scope.navigation);
+                let navigation = action.scope.navigation;
+                if (action.command === 'switchSpace' && action.focusName !== undefined) {
+                    const destinations = namedFocusMatches(navigation?.destinations, action.focusName);
+                    if (!destinations.length) throw new Error('The named Space changed. Search again.');
+                    navigation = { ...navigation, destinations };
+                }
+                fields = await this.prompt.show(action.command, action.scope.context, navigation);
                 if (fields === null) return;
             }
             if (this.disposed || revision !== this.revision) return;

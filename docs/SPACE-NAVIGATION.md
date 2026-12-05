@@ -9,6 +9,28 @@ Both commands open a destination picker with no preselected Space. Choices use e
 - **Switch Space:** deliberately changes only the requesting window's selected Space. It focuses that Space's existing `lastTab` in this window, or its last available member. An empty Space (including one with only tabs in other windows) stays empty and preserves native tab/window focus. No tab is created, navigated, closed, or moved between browser windows. An unsafe/helper/split/recovery destination is rejected rather than substituted by URL.
 - **Move current Today tab:** only the exact active, ordinary, unambiguous Today tab is eligible. Saved pins, Favorites, native pins, native splits, startup/practice/New Tab helpers (including query/hash aliases), provisional and recovery candidates are excluded. The tab is appended at the destination's visible bottom under the captured Today representation. Existing relative order, selected source Space, and native focus are preserved. The destination is not activated. There is no previous-tab or general `assign` shortcut.
 
+### Focus on a named Space
+
+Type **Focus on [Space name]**. When the complete paired snapshot has exactly one
+case-insensitive, Unicode-normalized full name match, Spotlight offers a direct
+`Focus on …` result. It uses the existing exact-ID workspace activation path;
+both the initial fresh background snapshot and the final already-fetched authenticated hello snapshot must still uniquely name the same Space before dispatch. This does not make a name change after the last read atomic with browser activation. Missing or ambiguous names are not guessed. Ordinary web search stays
+available.
+
+An explicit **Choose another Space named …** result can also appear when matching
+eligible destinations exist. It opens the existing picker narrowed to those
+names. The picker deliberately excludes the currently selected Space, never
+preselects a duplicate, and requires a separate trusted choice. If the exact
+direct result has not yet arrived, is ambiguous, or is unavailable, the picker
+remains a safe explicit alternative. Use ordinary **Switch Space** to browse
+other names. No protocol, permissions, or generic switch behavior changes.
+
+Typed queries retain the existing Spotlight autocomplete behavior. A phrase
+containing a Space name can already be sent for ordinary optional remote
+suggestions before the local match arrives; selecting the independent web
+search result performs ordinary search. This feature adds no outbound request
+path and is not a local-only command mode.
+
 ## Additive protocol
 
 `hello` advertises the new capability only when requested. Updated Spotlight first offers `[globalFavoritesV1, spaceActionsV1, spaceNavigationV1]`, then retries only a read-only hello on exact `INVALID_REQUEST`, falling back to the original feature pair, the Favorites marker, and a bare hello. A mutation is never retried or sent under another capability.

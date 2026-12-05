@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArcifyBridgeProvider } from '../../shared/data-providers/arcify-bridge-provider.js';
 import { SearchResult, ResultType } from '../../shared/search-types.js';
+import { focusSpaceName, namedFocusMatches } from '../../shared/space-focus-query.js';
+import { SharedSpotlightLogic } from '../../shared/shared-component-logic.js';
 
 const SHARED_URL = 'https://example.com/shared';
 const PEER_ID = 'b'.repeat(32);
@@ -280,4 +282,50 @@ describe('Arcify bridge snapshot provider', () => {
         expect(api.storage.local.set).not.toHaveBeenCalled();
         expect(provider.autocompleteProvider).toBe(native.autocompleteProvider);
     });
+});
+
+
+describe('explicit named Space focus', () => {
+    const native = { autocompleteProvider: { getAutocompleteSuggestions: vi.fn().mockResolvedValue([]) } };
+    const setup = snap => {
+        const provider = new ArcifyBridgeProvider(snap, native, PEER_ID);
+        vi.spyOn(provider, 'getBookmarksData').mockResolvedValue([]);
+        return provider;
+    };
+    beforeEach(() => vi.stubGlobal('chrome',{storage:{local:{get:vi.fn().mockResolvedValue({})}}}));
+    afterEach(() => vi.unstubAllGlobals());
+    it('resolves a unique exact name from the complete snapshot including current Space',async()=>{
+        const provider=setup(snapshot());
+        for(const [query,id,title] of [['Focus on personal','personal','Focus on Personal'],['FOCUS ON Work','work','Focus on Work']]){
+            const rows=(await provider.getBookmarkSuggestions(query)).filter(row=>row.type==='arcify-space');
+            expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({title,metadata:{focusSpaceName:query.slice(9),matchScore:1,arcifyBridge:{kind:'space',peerId:PEER_ID,windowId:11,spaceId:id}}});
+        }
+    });
+    it.each(['focus on Per','focus on missing','focus on Personal documentation'])('does not infer a different destination for %s',async query=>{
+        expect((await setup(snapshot()).getBookmarkSuggestions(query)).filter(row=>row.type==='arcify-space')).toEqual([]);
+    });
+    it('refuses ambiguous names including an equal case-insensitive current Space',async()=>{
+        const snap=snapshot();snap.spaces[0].name='PERSONAL';
+        expect((await setup(snap).getBookmarkSuggestions('focus on Personal')).filter(row=>row.type==='arcify-space')).toEqual([]);
+    });
+    it('preserves the exact action against many high-scoring same-title ordinary results and keeps ordinary names searchable',async()=>{
+        const provider=setup(snapshot());
+        const [direct]=(await provider.getBookmarkSuggestions('focus on Personal')).filter(row=>row.type==='arcify-space');
+        const crowded=Array.from({length:20},(_,i)=>new SearchResult({type:ResultType.OPEN_TAB,title:'focus on Personal',url:'https://example.com/'+i,metadata:{matchScore:1}}));
+        const ranked=provider.scoreAndSortResults([...crowded,direct],'focus on Personal');
+        expect(ranked).toHaveLength(8);expect(ranked[0]).toBe(direct);
+        expect((await provider.getBookmarkSuggestions('Personal')).some(row=>row.type==='arcify-space'&&row.title==='Personal'&&!row.metadata.focusSpaceName)).toBe(true);
+    });
+});
+
+it('normalizes only exact names and rejects malformed focus syntax',()=>{
+ expect(focusSpaceName('Focus on Café')).toBe('Café');
+ expect(namedFocusMatches([{name:'Cafe\u0301'},{name:'Cafe'}],'Café')).toHaveLength(1);
+ for(const query of ['focus on','Focus on \nPersonal','focus Personal','https://focus.on/','Focus on '+ 'x'.repeat(1025)])expect(focusSpaceName(query)).toBeNull();
+});
+it('ranks the unique authoritative direct choice above the optional picker and preserves search',()=>{
+ const direct={type:'arcify-space',title:'Focus on Personal',url:'',metadata:{focusSpaceName:'Personal',matchScore:1,arcifyBridge:{kind:'space',spaceId:'personal'}}};
+ const picker={type:'arcify-space-action',title:'Choose another Space named Personal',url:'',metadata:{matchScore:.75,spaceAction:{command:'switchSpace'}}};
+ const search={type:'search-query',title:'Search focus on Personal',metadata:{query:'Focus on Personal'}};
+ expect(SharedSpotlightLogic.combineResults(search,[direct],{actions:[picker],query:'Focus on Personal'})).toEqual([direct,picker,search]);
 });

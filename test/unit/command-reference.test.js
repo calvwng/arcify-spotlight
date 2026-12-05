@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { commandReferenceGroups, SHORTCUT_NAMES } from '../../shared/command-reference-data.js';
 import { namedBrowserPageReferenceEntries, namedBrowserPageResult } from '../../shared/named-browser-pages.js';
+import { focusSpaceName, namedFocusReferenceEntry } from '../../shared/space-focus-query.js';
 import { ACTION_DEFINITIONS, matchActionQuery } from '../../shared/arcify-space-actions-ui.js';
 import { TAB_ACTION_DEFINITIONS, tabActionDefinition } from '../../shared/arcify-tab-actions-ui.js';
 import { SPLIT_ACTION_DEFINITIONS } from '../../shared/arcify-split-actions-ui.js';
@@ -31,6 +32,10 @@ describe('command reference renderer',()=>{
        expect(rows).toContainEqual(entry);
        expect(document.getElementById('command-reference-list').textContent).toContain(entry.title);
    }
+   const focusExample = namedFocusReferenceEntry();
+   expect(rows).toContainEqual(focusExample);
+   expect(focusSpaceName(focusExample.query.replace('[Space name]', 'Personal'))).toBe('Personal');
+   expect(document.getElementById('command-reference-list').textContent).toContain(focusExample.query);
    expect(document.getElementById('command-reference-list').querySelectorAll('dt')).toHaveLength(rows.length);
    expect(document.querySelectorAll('[href="options.html"]')).toHaveLength(1);
    const settingsDoc=new DOMParser().parseFromString(readFileSync('options.html','utf8'),'text/html');
