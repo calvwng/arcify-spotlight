@@ -6,7 +6,8 @@ const pages = new Map([
     ['bookmarks', 'chrome://bookmarks/'],
     ['downloads', 'chrome://downloads/'],
     ['history', 'chrome://history/'],
-    ['settings', 'chrome://settings/']
+    ['settings', 'chrome://settings/'],
+    ['extensions', 'chrome://extensions/']
 ]);
 const titleFor = name => `Open browser ${name}`;
 
