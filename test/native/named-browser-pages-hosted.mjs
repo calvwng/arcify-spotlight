@@ -136,7 +136,7 @@ try {
     assert.equal(await control.evaluate(async () => (await chrome.storage.local.get('arcifyBridgePeerId')).arcifyBridgePeerId || null), null);
     const newtab = `chrome-extension://${id}/newtab.html`, input = '[data-testid="spotlight-input"]';
     const rows = () => control.evaluate(async () => (await chrome.tabs.query({})).map(({ id, windowId, url, active, pinned }) => ({ id, windowId, url, active, pinned })));
-    const phase = async (name, value) => { receipt.phases.push({ name, ...value }); await save(); };
+    const phase = async (name, value) => { receipt.phases.push({ phase: name, ...value }); await save(); };
     async function readUi(surface, name) {
         const query = 'open browser ' + name, destination = 'chrome://' + name + '/';
         await surface.waitForSelector(input, { visible: true });
@@ -200,7 +200,25 @@ try {
     assert.deepEqual(await rows(), before, 'Opening and typing in the overlay cannot navigate');
     if (source === candidate) {
         await page.keyboard.press('Enter');
-        await control.waitForFunction(async ({ beforeIds, destination }) => (await chrome.tabs.query({})).some(t => !beforeIds.includes(t.id) && t.url === destination && t.active && t.status === 'complete'), { timeout: 15000 }, { beforeIds: before.map(t => t.id), destination: choice.destination });
+        // A hidden options document cannot be relied on for animation-frame polling.
+        // Sample the browser's own tab list via Node's timer instead.
+        const known = new Set(before.map(t => t.id));
+        const deadline = Date.now() + 12500;
+        let actual = [];
+        do {
+            actual = await rows();
+            if (actual.some(t => !known.has(t.id) && t.active && t.url === choice.destination)) break;
+            await new Promise(resolve => setTimeout(resolve, 150));
+        } while (Date.now() < deadline);
+        if (!actual.some(t => !known.has(t.id) && t.active && t.url === choice.destination)) {
+            const frameInfo = await frame.evaluate(() => ({
+                inputFocused: document.activeElement?.matches('[data-testid="spotlight-input"]') || false,
+                selected: document.querySelector('[data-testid="spotlight-result"].selected')?.textContent?.slice(0,150),
+                alerts: [...document.querySelectorAll('[role="alert"],[role="status"]')].map(el => el.textContent?.trim()).filter(Boolean)
+            })).catch(() => null);
+            receipt.overlayFailure = { before, actual, frameInfo }; await save();
+            throw new Error('No new active native page after Enter: ' + JSON.stringify(receipt.overlayFailure));
+        }
         const after = await rows(), newRows = after.filter(tab => !before.some(old => old.id === tab.id));
         assert.equal(newRows.length, 1); assert.equal(newRows[0].url, choice.destination);
         assert.equal(newRows[0].windowId, active[0].windowId); assert.equal(newRows[0].pinned, false);
