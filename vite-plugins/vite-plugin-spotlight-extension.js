@@ -9,6 +9,7 @@ import { build } from 'vite';
 function getExtensionInputs() {
   return {
     background: resolve(process.cwd(), 'background.js'),
+    'command-reference': resolve(process.cwd(), 'command-reference.js'),
   };
 }
 
@@ -18,8 +19,8 @@ function getExtensionInputs() {
 function getExtensionOutput(isDev = false) {
   return {
     entryFileNames: (chunkInfo) => {
-      if (chunkInfo.name === 'background') {
-        return 'background.js';
+      if (['background', 'command-reference'].includes(chunkInfo.name)) {
+        return chunkInfo.name + '.js';
       }
       return isDev ? '[name].js' : 'assets/[name]-[hash].js';
     },
@@ -51,7 +52,7 @@ function getExtensionPlugins(isDev = false) {
         await fs.copy('manifest.json', `${outDir}/manifest.json`);
 
         // The options page is a standalone module with no bundled dependencies.
-        for (const file of ['options.html', 'options.js', 'options.css', 'little-arc-header.html', 'peek-wrapper.html']) {
+        for (const file of ['options.html', 'options.js', 'options.css', 'command-reference.html', 'little-arc-header.html', 'peek-wrapper.html']) {
           await fs.copy(file, `${outDir}/${file}`);
         }
 
