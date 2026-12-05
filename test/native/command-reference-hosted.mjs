@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const root = process.env.PRODUCT_ROOT;
 assert(root && path.isAbsolute(root));
 const source = process.env.SPOTLIGHT_PRODUCT_HEAD;
-const candidate = 'b792b83c02af7bbcf2aa2f0831077686b128293b';
+const candidate = 'e31b4075fb9340f9b071d4e94618c34aa196f71e';
 const baseline = 'df3b38e9d41eb8ada553f64efda6e033f815ab70';
 const helperCommit = 'e450979184b35a3ac7e2353595e441e14bad5755';
 assert([baseline, candidate].includes(source));
@@ -200,6 +200,17 @@ try {
     const result=source===candidate?await submitAndRead(page,frame,before):{};
     assert.equal(await page.evaluate(()=>document.querySelector('#draft').value),'keep');assert.equal(await page.evaluate(()=>performance.timeOrigin),origin);
     await phase('overlay',{...choice,...result,sourcePreserved:true});
+    await control.bringToFront();
+    const link = await control.$('a[href="command-reference.html"]');
+    if(source===candidate){
+        assert(link); assert.equal(await link.evaluate(node=>node.target),'_blank');
+        const before=await rows(),identity=await control.evaluate(()=>performance.timeOrigin);
+        await link.focus();
+        const result=await submitAndRead(control,control,before);
+        assert.equal(await control.evaluate(()=>performance.timeOrigin),identity);
+        assert.equal(control.url(),`chrome-extension://${id}/options.html`);
+        await phase('settings-link-keyboard',{...result,sourcePreserved:true});
+    }else assert.equal(link,null);
     assert.equal(observedWorkerClosed, false);
     assert.deepEqual(await inventory(extension), originalFiles);
     receipt.status = 'passed';

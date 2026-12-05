@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        product: ['df3b38e9d41eb8ada553f64efda6e033f815ab70', 'b792b83c02af7bbcf2aa2f0831077686b128293b']
+        product: ['e31b4075fb9340f9b071d4e94618c34aa196f71e']
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:

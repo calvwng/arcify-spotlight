@@ -1,0 +1,79 @@
+name: Command reference paired QA
+on:
+  pull_request:
+    branches: [review/spotlight-command-reference-20261205]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'calvwng/arcify-spotlight' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/spotlight-command-reference-20261205'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [recovery-actions]
+    env:
+      CI: 'true'
+      ARCIFY_TEST_HEAD: 576bab787aa488c9b75b527618acec26e042c1bf
+      ARCIFY_PAIRED_RUN_MODE: ${{ matrix.scope }}
+      SPOTLIGHT_TEST_HEAD: e31b4075fb9340f9b071d4e94618c34aa196f71e
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: calvwng/arcify
+          ref: ${{ env.ARCIFY_TEST_HEAD }}
+          persist-credentials: false
+          path: arcify
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SPOTLIGHT_TEST_HEAD }}
+          persist-credentials: false
+          path: arcify-spotlight
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          path: qa
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          test "$(git -C arcify rev-parse HEAD)" = "$ARCIFY_TEST_HEAD"
+          test "$(git -C arcify-spotlight rev-parse HEAD)" = "$SPOTLIGHT_TEST_HEAD"
+          npm ci --prefix arcify
+          npm ci --prefix arcify/scripts/paired-chrome-runtime
+          npm ci --prefix arcify-spotlight
+      - name: Verify isolated driver and sandbox defaults (no browser launch)
+        run: npm test --prefix arcify/scripts/paired-chrome-runtime
+      - name: Build the exact paired revisions
+        run: |
+          git -C arcify rev-parse HEAD
+          git -C arcify-spotlight rev-parse HEAD
+          npm run build --prefix arcify
+          npm run build --prefix arcify-spotlight
+      - name: Adapt the strict companion pin and append separate command-reference QA after legacy recovery gate
+        working-directory: arcify
+        run: |
+          node "$GITHUB_WORKSPACE/qa/test/native/qa-command-reference-pair-patch.mjs"
+          node --check scripts/paired-chrome-smoke.mjs
+          git diff --exit-code -- . ':(exclude)scripts/paired-chrome-smoke.mjs'
+          git diff -- scripts/paired-chrome-smoke.mjs
+      - name: Exercise exact pair with supplemental command-reference QA and installed Chrome sandbox
+        working-directory: arcify
+        run: |
+          set -o pipefail
+          mkdir -p test-results/review-native
+          xvfb-run --auto-servernum npm run test:paired-chrome -- ../arcify-spotlight 2>&1 | tee test-results/review-native/runner.log
+      - name: Retain synthetic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-reference-pair-${{ matrix.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: arcify/test-results/
+          if-no-files-found: warn
+          retention-days: 7
