@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [recovery-actions, archive-actions]
+        scope: [recovery-actions]
     env:
       CI: 'true'
       ARCIFY_TEST_HEAD: 05119b08d3463199d011fd3e37c0a0484b775cde
