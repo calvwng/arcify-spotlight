@@ -159,8 +159,14 @@ try {
         const value = await page.waitForFunction(title => document.querySelector('.spotlight-folder-panel h3')?.textContent === title, { timeout: 12_000 }, title);
         await value.dispose();
     };
-    const resultRow = title => page.waitForFunction(title => [...document.querySelectorAll('[data-result-type="bookmark-folder-action"]')]
-        .find(row => row.querySelector('.arcify-spotlight-result-url')?.textContent === title), { timeout: 12_000 }, title);
+    const resultRow = title => page.waitForFunction(title => {
+        const rows = [...document.querySelectorAll('[data-result-type="bookmark-folder-action"]')]
+            .filter(row => row.querySelector('.arcify-spotlight-result-url')?.textContent === title);
+        if (rows.length !== 1) return null;
+        const row = rows[0], rect = row.getBoundingClientRect(), style = getComputedStyle(row);
+        return row.isConnected && rect.width > 0 && rect.height > 0 &&
+            style.visibility === 'visible' && style.display !== 'none' ? row : null;
+    }, { timeout: 12_000 }, title);
     const phase = async (name, state) => { receipt.phases.push({ name, ...state }); await save(); };
     await page.waitForSelector(inputSelector, { visible: true });
     await page.type(inputSelector, names.query);
@@ -223,6 +229,7 @@ try {
 } catch (error) {
     receipt.status = 'failed';
     receipt.error = error.message;
+    receipt.errorStack = error.stack;
     process.exitCode = 1;
 } finally {
     try { await browser?.close(); }
