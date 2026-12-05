@@ -3,6 +3,7 @@ import { BackgroundDataProvider } from './background-data-provider.js';
 import { SearchResult, ResultType } from '../search-types.js';
 import { FuseSearchService } from '../fuse-search-service.js';
 import { isSafeUrl } from '../arcify-bridge-protocol.js';
+import { focusSpaceName, namedFocusMatches } from '../space-focus-query.js';
 
 export class ArcifyBridgeProvider extends BackgroundDataProvider {
     constructor(snapshot, nativeProvider, peerId = null, { excludeTabId = null } = {}) {
@@ -83,6 +84,19 @@ export class ArcifyBridgeProvider extends BackgroundDataProvider {
             type: 'arcify-space', title: space.name, url: '',
             metadata: this.metadata('space', { spaceId: space.id })
         }));
+        const focusName = focusSpaceName(query);
+        if (focusName !== null) {
+            // The complete window-scoped snapshot includes the current Space;
+            // even a same-name current/other pair must not be auto-resolved.
+            const named = namedFocusMatches(this.snapshot.spaces, focusName);
+            const exact = named.length === 1 ? spaces.find(result => result.metadata.spaceId === named[0].id) : null;
+            if (exact) {
+                exact.title = 'Focus on ' + named[0].name;
+                exact.metadata.focusSpaceName = focusName;
+                exact.metadata.matchScore = 1;
+            }
+            return [...ordinary, ...this.filter(bookmarks, query), ...(exact ? [exact] : [])];
+        }
         return [...ordinary, ...this.filter([...bookmarks, ...spaces], query)];
     }
 
@@ -120,6 +134,14 @@ export class ArcifyBridgeProvider extends BackgroundDataProvider {
         const remainingOrdinary = ordinary.filter(result => !result.url ||
             !representedUrls.has(this.normalizeUrlForDeduplication(result.url)));
         return [...bridge, ...super.deduplicateResults(remainingOrdinary)];
+    }
+
+    scoreAndSortResults(results, query) {
+        const named = results.filter(result => result.type === 'arcify-space' && result.metadata?.focusSpaceName !== undefined);
+        const ranked = super.scoreAndSortResults(results, query);
+        // A unique authoritative exact command must survive the eight-result
+        // cutoff even if many ordinary tabs share the query title.
+        return named.length === 1 ? [named[0], ...ranked.filter(result => result !== named[0]).slice(0, 7)] : ranked;
     }
 
     calculateRelevanceScore(result, query) {
