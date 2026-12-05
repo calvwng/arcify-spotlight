@@ -3,6 +3,7 @@ import { isExtensionId } from './arcify-bridge-protocol.js';
 
 export const LIVE_TAB_RESULTS_CHANGED = 'spotlightLiveTabsChanged';
 export const ARCIFY_RESULTS_CHANGED = 'spotlightArcifyResultsChanged';
+export const FOLDERS_CHANGED = 'spotlightBookmarkFoldersChanged';
 export const LIVE_TAB_CONTEXT = 'spotlightLiveTabContext';
 const positiveId = value => Number.isSafeInteger(value) && value > 0;
 const OVERLAY_TABS_KEY = 'spotlightVisibleOverlayTabIds';
@@ -52,6 +53,33 @@ async function fanOutResults(api, getOverlayTabIds, message, isCurrent) {
     for (const id of message.removedTabIds || []) if (targets.has(id)) destinations.add(id);
     quietSend(() => api.runtime.sendMessage(message));
     for (const id of destinations) quietSend(() => api.tabs.sendMessage(id, message));
+}
+
+// A page may display bookmark data only after its own source-checked read. The
+// wake-up contains no titles, paths, IDs, or window/browsing data.
+export function installFolderResultUpdates(api, getOverlayTabIds = () => [], delayMs = 100) {
+    let importing = false, disposed = false, timer;
+    const changed = () => {
+        if (importing || disposed || timer) return;
+        timer = setTimeout(() => {
+            timer = null;
+            void fanOutResults(api, getOverlayTabIds, { action: FOLDERS_CHANGED }, () => !disposed && !importing).catch(() => {});
+        }, delayMs);
+    };
+    const listeners = [
+        ['onCreated', (_id, node) => { if (!node?.url) changed(); }],
+        ['onRemoved', (_id, info) => { if (!info?.node?.url) changed(); }],
+        ['onChanged', (_id, info) => { if (info && 'title' in info) changed(); }],
+        // Browser move events do not distinguish folder and URL nodes.
+        ['onMoved', changed],
+        ['onImportBegan', () => { importing = true; clearTimeout(timer); timer = null; }],
+        ['onImportEnded', () => { importing = false; changed(); }]
+    ];
+    for (const [key, callback] of listeners) api.bookmarks[key]?.addListener(callback);
+    return () => {
+        disposed = true; clearTimeout(timer);
+        for (const [key, callback] of listeners) api.bookmarks[key]?.removeListener(callback);
+    };
 }
 
 /** Read-only paired signals are coalesced, scoped and never persist workspace data. */
@@ -139,7 +167,7 @@ export function installLiveTabResultUpdates(api, getOverlayTabIds = () => []) {
 
 /** Mount only while the result surface exists; refresh never executes a result. */
 export function mountLiveTabResults({ api = chrome, document: doc = document, window: win = window,
-    isActive = () => true, onInvalidate = () => {}, onRefresh = () => {}, delayMs = 40 } = {}) {
+    isActive = () => true, onInvalidate = () => {}, onRefresh = () => {}, onFoldersChanged = () => {}, delayMs = 40 } = {}) {
     let disposed = false;
     let context = null;
     let timer;
@@ -196,6 +224,10 @@ export function mountLiveTabResults({ api = chrome, document: doc = document, wi
         // Browser-attested content scripts/pages cannot impersonate the worker.
         if (sender?.id !== api.runtime.id || sender.tab || (sender.url && sender.url !== api.runtime.getURL('background.js')) ||
             (sender.origin && sender.origin !== `chrome-extension://${api.runtime.id}`)) return false;
+        if (message?.action === FOLDERS_CHANGED) {
+            if (!disposed && !Array.isArray(message) && Object.keys(message).length === 1) onFoldersChanged();
+            return false;
+        }
         if (message?.action === ARCIFY_RESULTS_CHANGED) {
             if (Array.isArray(message) || !Object.keys(message).every(key => ['action', 'windowId', 'peerId'].includes(key)) ||
                 !positiveId(message.windowId) || !isExtensionId(message.peerId)) return false;

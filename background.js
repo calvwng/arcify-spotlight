@@ -32,7 +32,7 @@ import { BRIDGE_TYPE, isExtensionId, isWindowId, trustedSender, validateRequest,
 import { ArcifyBridgeProvider } from './shared/data-providers/arcify-bridge-provider.js';
 import { handleBridgeResult } from './shared/arcify-bridge-actions.js';
 import { offerStartupSidebarSuggestion } from './shared/startup-sidebar-suggestion.js';
-import { LIVE_TAB_CONTEXT, createLiveOverlayRegistry, createArcifyResultUpdates, installLiveTabResultUpdates } from './shared/live-tab-results.js';
+import { LIVE_TAB_CONTEXT, createLiveOverlayRegistry, createArcifyResultUpdates, installFolderResultUpdates, installLiveTabResultUpdates } from './shared/live-tab-results.js';
 import { createActiveNewTabReuse, isBrowserNewTabAlias, isSameActiveTab } from './shared/active-newtab-reuse.js';
 import { boundedOverlayDelivery, captureOverlayCommand, installOverlayRecoveryValidation, isMissingOverlayReceiver, recoverOverlayReceiver } from './shared/overlay-recovery.js';
 
@@ -287,6 +287,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
 
 // Track tabs that have spotlight open for efficient closing
 const spotlightOpenTabs = createLiveOverlayRegistry(chrome);
+installFolderResultUpdates(chrome, () => spotlightOpenTabs.getIds());
 installLiveTabResultUpdates(chrome, () => spotlightOpenTabs.getIds());
 const arcifyResultUpdates = createArcifyResultUpdates(chrome, () => spotlightOpenTabs.getIds(), () => arcifyBridge.getPeerId());
 
