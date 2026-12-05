@@ -1,0 +1,73 @@
+name: Exact current-main pair full smoke
+on:
+  pull_request:
+    branches: [qa/final-paired-main-anchor-20261205]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'calvwng/arcify-spotlight' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/final-paired-main-smoke-20261205'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [full]
+    env:
+      CI: 'true'
+      ARCIFY_TEST_HEAD: af8204a432a5f0c7a0ece8820deccc84519a89d0
+      ARCIFY_PAIRED_RUN_MODE: ${{ matrix.scope }}
+      SPOTLIGHT_TEST_HEAD: c2df7ac0dabcf849c50ebc25b42e25d062fb6a7f
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: calvwng/arcify
+          ref: ${{ env.ARCIFY_TEST_HEAD }}
+          persist-credentials: false
+          path: arcify
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SPOTLIGHT_TEST_HEAD }}
+          persist-credentials: false
+          path: arcify-spotlight
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          test "$(git -C arcify rev-parse HEAD)" = "$ARCIFY_TEST_HEAD"
+          test "$(git -C arcify-spotlight rev-parse HEAD)" = "$SPOTLIGHT_TEST_HEAD"
+          npm ci --prefix arcify
+          npm ci --prefix arcify/scripts/paired-chrome-runtime
+          npm ci --prefix arcify-spotlight
+      - name: Verify isolated driver and sandbox defaults (no browser launch)
+        run: npm test --prefix arcify/scripts/paired-chrome-runtime
+      - name: Build the exact paired revisions
+        run: |
+          git -C arcify rev-parse HEAD
+          git -C arcify-spotlight rev-parse HEAD
+          npm run build --prefix arcify
+          npm run build --prefix arcify-spotlight
+      - name: Supply the exact new expected companion to the test-only pin guard
+        working-directory: arcify
+        run: |
+          node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; import assert from "node:assert/strict"; const p="scripts/paired-chrome-smoke.mjs", s=readFileSync(p,"utf8"), old="const PINNED_SPOTLIGHT = \x27c3e4e4d374136e608d447716c0321b32b2aa8cfb\x27;", replacement="const PINNED_SPOTLIGHT = \x27"+process.env.SPOTLIGHT_TEST_HEAD+"\x27;"; assert.equal(s.split(old).length,2); assert.match(process.env.SPOTLIGHT_TEST_HEAD,/^[a-f0-9]{40}$/); writeFileSync(p,s.replace(old,replacement));'
+          git diff --exit-code -- . ':(exclude)scripts/paired-chrome-smoke.mjs'
+          git diff -- scripts/paired-chrome-smoke.mjs
+      - name: Exercise exact pair using pin-only-adapted Arcify runner and installed Chrome sandbox
+        working-directory: arcify
+        run: |
+          set -o pipefail
+          mkdir -p test-results/review-native
+          xvfb-run --auto-servernum npm run test:paired-chrome -- ../arcify-spotlight 2>&1 | tee test-results/review-native/runner.log
+      - name: Retain synthetic results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: current-main-full-pair-${{ matrix.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: arcify/test-results/
+          if-no-files-found: warn
+          retention-days: 7
