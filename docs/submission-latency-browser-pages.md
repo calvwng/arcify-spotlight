@@ -90,9 +90,9 @@ header override, or browser setting is required.
 ## Named browser pages
 
 Type **open browser downloads**, **open browser history**, **open browser bookmarks**,
-or **open browser settings**, then press Enter. `browser …` and `show browser …`
+**open browser settings**, or **open browser extensions**, then press Enter. `browser …` and `show browser …`
 also work. The first result displays the exact browser address; web search stays
 available below it. Bare words such as `settings` keep their previous behavior.
 These are navigation shortcuts, not commands to change a setting, fetch page
-contents, or manage downloads. The existing overlay/current-tab and paired vs.
+contents, change extension state, or manage downloads. The existing overlay/current-tab and paired vs.
 standalone navigation rules apply. No new host permissions or allowed URLs.

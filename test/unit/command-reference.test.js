@@ -24,7 +24,7 @@ describe('command reference renderer',()=>{
    renderCommandReference(document);
    expect(document.getElementById('command-reference-list').textContent).toContain('Spotlight commands');
    const nativePages = namedBrowserPageReferenceEntries();
-   expect(nativePages).toHaveLength(4);
+   expect(nativePages).toHaveLength(5);
    for (const entry of nativePages) {
        const result = namedBrowserPageResult(entry.query);
        expect(result.title).toBe(entry.title);

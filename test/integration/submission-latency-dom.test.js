@@ -126,16 +126,16 @@ for (const surface of ['overlay', 'newtab']) describe(surface + ' real submit ha
         expect(requests('spotlightHandleResult')[0].result.metadata.query).toBe('my exact query');
         expect(requests('spotlightHandleResult')).toHaveLength(1);
     });
-    it('shows a named native page first while retaining web search, and Enter submits it once', async () => {
-        await open(surface); type('open browser downloads');
+    it.each(['downloads', 'extensions'])('shows named native %s first while retaining web search, and Enter submits it once', async name => {
+        await open(surface); type('open browser ' + name);
         const first = root.querySelector('[data-testid="spotlight-result"]');
-        expect(first.textContent).toContain('Open browser downloads');
-        expect(first.textContent).toContain('chrome://downloads/');
-        expect(root.querySelector('[data-result-type="search-query"]').textContent).toContain('open browser downloads');
+        expect(first.textContent).toContain('Open browser ' + name);
+        expect(first.textContent).toContain('chrome://' + name + '/');
+        expect(root.querySelector('[data-result-type="search-query"]').textContent).toContain('open browser ' + name);
         enter(); enter(); await flush();
         const calls = requests('spotlightHandleResult');
         expect(calls).toHaveLength(1);
-        expect(calls[0].result).toMatchObject({ type: 'url-suggestion', url: 'chrome://downloads/' });
+        expect(calls[0].result).toMatchObject({ type: 'url-suggestion', url: 'chrome://' + name + '/' });
         expect(calls[0].mode).toBe(surface === 'overlay' ? 'new-tab' : 'current-tab');
     });
     it('submits a Helium settings address as a canonical browser-page result', async () => {
