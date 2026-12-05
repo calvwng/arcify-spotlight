@@ -17,7 +17,13 @@ assert.equal(process.env.CI, 'true');
 assert.match(source ?? '', /^[\da-f]{40}$/);
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 assert.equal(git(root, 'rev-parse', 'HEAD'), source, 'Unexpected Spotlight fixture head');
-assert.equal(git(root, 'rev-parse', 'HEAD^'), product, 'The native fixture must be based on the exact candidate');
+// Follow-up QA commits may add instrumentation, but no production file may differ.
+execFileSync('git', ['merge-base', '--is-ancestor', product, 'HEAD'], { cwd: root });
+assert.deepEqual(git(root, 'diff', '--name-only', product, 'HEAD').split('\n').sort(), [
+    '.github/workflows/hosted-folder-path-qa.yml', 'docs/folder-path-native-acceptance.md',
+    'test/native/folder-path-observations.mjs', 'test/native/folder-path-observations.test.mjs',
+    'test/native/spotlight-folder-path-hosted.mjs'
+].sort(), 'Only the exact QA files may differ from the pinned product');
 assert.equal(git(root, 'status', '--porcelain', '--untracked-files=all', '--', '.', ':(exclude)node_modules'), '',
     'The locked npm install may alter historic tracked dependencies, not product source');
 const sha = value => createHash('sha256').update(value).digest('hex');
