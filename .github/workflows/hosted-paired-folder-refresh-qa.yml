@@ -1,0 +1,95 @@
+name: Hosted paired Spotlight folder refresh QA
+on:
+  pull_request:
+    branches: [review/live-folder-path-20261205]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  paired-folder:
+    if: github.repository == 'calvwng/arcify-spotlight' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/paired-live-folder-20261205'
+    name: Paired Spotlight (${{ matrix.mode }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [folder-actions, full]
+    env:
+      CI: 'true'
+      ARCIFY_TEST_HEAD: 3855ec2ad4660960c082794b6e6e30f645cb20cf
+      ARCIFY_PAIRED_RUN_MODE: ${{ matrix.mode }}
+    steps:
+      - name: Check out exact QA fixture
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          path: qa-fixture
+      - name: Check out exact current Arcify main product
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: calvwng/arcify
+          ref: 3855ec2ad4660960c082794b6e6e30f645cb20cf
+          persist-credentials: false
+          path: arcify
+      - name: Check out the exact #8 Spotlight product, not QA files
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: calvwng/arcify-spotlight
+          ref: 83d59b97a1862cf41176ba05ecca40147be45351
+          persist-credentials: false
+          path: arcify-spotlight
+      - name: Repoint only the reviewed test fixture companion pin
+        run: |
+          set -euo pipefail
+          test "$(git -C arcify rev-parse HEAD)" = '3855ec2ad4660960c082794b6e6e30f645cb20cf'
+          test "$(git -C arcify-spotlight rev-parse HEAD)" = '83d59b97a1862cf41176ba05ecca40147be45351'
+          echo '53f08159602ca66cb31a299e37b624f311748989f06d4f1cc0b9aae6abe20b68  arcify/scripts/paired-chrome-smoke.mjs' | sha256sum -c -
+          echo '3422ec22a10427cfde6fb28d7ec716268cc3208a00e368596e6746c72adfd51d  arcify/scripts/paired-chrome-spotlight-folders.mjs' | sha256sum -c -
+          echo 'e47b6cd886f24a7c7cae6055cd77c773e7199c6859557393615592212f24a971  qa-fixture/qa/paired-chrome-spotlight-folders.mjs' | sha256sum -c -
+          python - <<'PY'
+          from pathlib import Path
+          p = Path('arcify/scripts/paired-chrome-smoke.mjs')
+          s = p.read_text()
+          old = "const PINNED_SPOTLIGHT = 'c3e4e4d374136e608d447716c0321b32b2aa8cfb';"
+          new = "const PINNED_SPOTLIGHT = '83d59b97a1862cf41176ba05ecca40147be45351';"
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new))
+          PY
+          cp qa-fixture/qa/paired-chrome-spotlight-folders.mjs arcify/scripts/paired-chrome-spotlight-folders.mjs
+          git -C arcify diff --check
+          test "$(git -C arcify diff --name-only | sort)" = "$(printf '%s\n' scripts/paired-chrome-smoke.mjs scripts/paired-chrome-spotlight-folders.mjs | sort)"
+          git -C arcify diff --stat
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: 'true'
+        run: |
+          npm ci --prefix arcify
+          npm ci --prefix arcify/scripts/paired-chrome-runtime
+          npm ci --prefix arcify-spotlight
+      - name: Verify isolated driver and sandbox defaults
+        run: npm test --prefix arcify/scripts/paired-chrome-runtime
+      - name: Build exact product revisions
+        run: |
+          npm run build --prefix arcify
+          npm run build --prefix arcify-spotlight
+      - name: Exercise installed paired Chrome with its namespace sandbox
+        working-directory: arcify
+        # Preserve every existing sandbox and browser identity check.
+        run: |
+          set -o pipefail
+          if [ "$ARCIFY_PAIRED_RUN_MODE" = 'full' ]; then dir=test-results/paired-chrome; else dir=test-results/paired-chrome-folder-actions; fi
+          mkdir -p "$dir"
+          xvfb-run --auto-servernum npm run test:paired-chrome -- ../arcify-spotlight 2>&1 | tee "$dir/runner.log"
+      - name: Retain synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paired-spotlight-${{ matrix.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: arcify/test-results/paired-chrome*/
+          if-no-files-found: warn
+          retention-days: 7
