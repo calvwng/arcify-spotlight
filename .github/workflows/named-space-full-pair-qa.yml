@@ -1,4 +1,4 @@
-name: Composed named Space focus paired QA
+name: Composed named Space single full paired QA
 on:
   pull_request:
     branches: [review/spotlight-focus-space-name-20261205]
@@ -13,10 +13,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [extended-actions]
+        scope: [full]
     env:
       CI: 'true'
-      ARCIFY_TEST_HEAD: a6a76535247e3201ad68beb6987d0790d865affc
+      ARCIFY_TEST_HEAD: acc4b87ce8465259522dd14eca2a4b5e0ca0a96c
       ARCIFY_PAIRED_RUN_MODE: ${{ matrix.scope }}
       SPOTLIGHT_TEST_HEAD: f9c201f21e0619783fb493ca75ab515a3bfdc01b
     steps:
@@ -31,11 +31,6 @@ jobs:
           ref: ${{ env.SPOTLIGHT_TEST_HEAD }}
           persist-credentials: false
           path: arcify-spotlight
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-          path: qa
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -56,14 +51,13 @@ jobs:
           git -C arcify-spotlight rev-parse HEAD
           npm run build --prefix arcify
           npm run build --prefix arcify-spotlight
-      - name: Adapt strict companion pin and append named-focus QA after existing extended action gate
+      - name: Supply the exact new expected companion to the test-only pin guard
         working-directory: arcify
         run: |
-          node "$GITHUB_WORKSPACE/qa/test/native/qa-focus-space-pair-patch.mjs"
-          node --check scripts/paired-chrome-smoke.mjs
+          node --input-type=module -e 'import { readFileSync, writeFileSync } from "node:fs"; import assert from "node:assert/strict"; const p="scripts/paired-chrome-smoke.mjs", s=readFileSync(p,"utf8"), old="const PINNED_SPOTLIGHT = \x27c3e4e4d374136e608d447716c0321b32b2aa8cfb\x27;", replacement="const PINNED_SPOTLIGHT = \x27"+process.env.SPOTLIGHT_TEST_HEAD+"\x27;"; assert.equal(s.split(old).length,2); assert.match(process.env.SPOTLIGHT_TEST_HEAD,/^[a-f0-9]{40}$/); writeFileSync(p,s.replace(old,replacement));'
           git diff --exit-code -- . ':(exclude)scripts/paired-chrome-smoke.mjs'
           git diff -- scripts/paired-chrome-smoke.mjs
-      - name: Exercise exact pair with supplemental native named-focus QA and installed Chrome sandbox
+      - name: Exercise exact pair using pin-only-adapted Arcify runner and installed Chrome sandbox
         working-directory: arcify
         run: |
           set -o pipefail
@@ -73,7 +67,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: named-space-focus-pair-${{ matrix.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: named-focus-full-pair-${{ matrix.scope }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: arcify/test-results/
           if-no-files-found: warn
           retention-days: 7
