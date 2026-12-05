@@ -3,7 +3,7 @@ import { BackgroundDataProvider } from './background-data-provider.js';
 import { SearchResult, ResultType } from '../search-types.js';
 import { FuseSearchService } from '../fuse-search-service.js';
 import { isSafeUrl } from '../arcify-bridge-protocol.js';
-import { focusSpaceName, namedFocusMatches } from '../space-focus-query.js';
+import { focusSpaceName, namedFocusMatches, namedFocusTitle } from '../space-focus-query.js';
 
 export class ArcifyBridgeProvider extends BackgroundDataProvider {
     constructor(snapshot, nativeProvider, peerId = null, { excludeTabId = null } = {}) {
@@ -91,7 +91,7 @@ export class ArcifyBridgeProvider extends BackgroundDataProvider {
             const named = namedFocusMatches(this.snapshot.spaces, focusName);
             const exact = named.length === 1 ? spaces.find(result => result.metadata.spaceId === named[0].id) : null;
             if (exact) {
-                exact.title = 'Focus on ' + named[0].name;
+                exact.title = namedFocusTitle(named[0].name);
                 exact.metadata.focusSpaceName = focusName;
                 exact.metadata.matchScore = 1;
             }

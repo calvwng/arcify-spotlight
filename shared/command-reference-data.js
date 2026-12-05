@@ -1,3 +1,5 @@
+import { namedFocusReferenceEntry } from './space-focus-query.js';
+import { namedBrowserPageReferenceEntries } from './named-browser-pages.js';
 import { ACTION_DEFINITIONS } from './arcify-space-actions-ui.js';
 import { TAB_ACTION_DEFINITIONS, tabActionDefinition } from './arcify-tab-actions-ui.js';
 import { SPLIT_ACTION_DEFINITIONS } from './arcify-split-actions-ui.js';
@@ -18,13 +20,15 @@ export function commandReferenceGroups() {
             commands: [
                 { query: 'Tab, saved link, or URL words', title: 'Search', note: 'Find ordinary tabs, bookmarks, history, and web results.' },
                 { query: 'browse [folder name]', title: 'Browse a bookmark folder', note: 'Choose a matching folder; enter a nested folder or manage it without bulk-opening.' },
-                row(SETTINGS_DEFINITION), row(COMMAND_REFERENCE_DEFINITION)
+                row(SETTINGS_DEFINITION), row(COMMAND_REFERENCE_DEFINITION),
+                ...namedBrowserPageReferenceEntries()
             ] },
         { heading: 'Paired Arcify workspace', caveat: 'Only when both extensions are connected and the peer supports the action. A helper does not represent the prior content tab.',
             commands: [
                 row(SpotlightUtils.formatResult({ type: 'arcify-sidebar-command' })),
                 row(ACTION_DEFINITIONS.openSettings), row(ACTION_DEFINITIONS.switchSpace),
                 row(ACTION_DEFINITIONS.createSpaceFolder),
+                namedFocusReferenceEntry(),
                 { query: '[Space name]', title: 'Find a Space or its saved content', note: 'Select the matching Space result to switch to it; a duplicate name can have multiple results.' },
             ] },
         { heading: 'Exact current-tab actions', caveat: 'Use Spotlight on the relevant live tab. Availability depends on Today vs. saved pin, peer support, ownership, and browser state.',

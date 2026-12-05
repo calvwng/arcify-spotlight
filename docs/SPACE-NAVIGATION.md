@@ -25,6 +25,12 @@ direct result has not yet arrived, is ambiguous, or is unavailable, the picker
 remains a safe explicit alternative. Use ordinary **Switch Space** to browse
 other names. No protocol, permissions, or generic switch behavior changes.
 
+Typed queries retain the existing Spotlight autocomplete behavior. A phrase
+containing a Space name can already be sent for ordinary optional remote
+suggestions before the local match arrives; selecting the independent web
+search result performs ordinary search. This feature adds no outbound request
+path and is not a local-only command mode.
+
 ## Additive protocol
 
 `hello` advertises the new capability only when requested. Updated Spotlight first offers `[globalFavoritesV1, spaceActionsV1, spaceNavigationV1]`, then retries only a read-only hello on exact `INVALID_REQUEST`, falling back to the original feature pair, the Favorites marker, and a bare hello. A mutation is never retried or sent under another capability.
