@@ -24,6 +24,9 @@ describe('command reference renderer',()=>{
    expect(document.getElementById('command-reference-list').textContent).not.toContain('Open browser downloads');
    expect(document.getElementById('command-reference-list').querySelectorAll('dt')).toHaveLength(rows.length);
    expect(document.querySelectorAll('[href="options.html"]')).toHaveLength(1);
+   const settingsDoc=new DOMParser().parseFromString(readFileSync('options.html','utf8'),'text/html');
+   const link=settingsDoc.querySelector('[href="command-reference.html"]');
+   expect(link.target).toBe('_blank');expect(link.relList.contains('noopener')).toBe(true);
  });
  it('reports the actual assigned and explicitly unassigned extension shortcuts, not defaults',async()=>{
    await renderAssignedShortcuts(document,{commands:{getAll:vi.fn(async()=>[{name:'toggleSpotlight',shortcut:'Ctrl+Shift+7'},{name:'toggleSpotlightNewTab',shortcut:''},{name:'other',shortcut:'Ctrl+U'}])}});
@@ -33,6 +36,10 @@ describe('command reference renderer',()=>{
  it.each([undefined,[],[{name:'toggleSpotlight',shortcut:'Alt+L'},{name:'toggleSpotlight',shortcut:'Alt+T'}]])('does not fabricate missing or ambiguous assignment information',async result=>{
    await renderAssignedShortcuts(document,{commands:{getAll:async()=>result}});
    expect([...document.querySelectorAll('#assigned-shortcuts dd')].map(node=>node.textContent)).toEqual(['Unavailable','Unavailable']);
+ });
+ it.each([undefined,null,1,'   '])('does not claim an unavailable/malformed shortcut %s is unassigned',async shortcut=>{
+   await renderAssignedShortcuts(document,{commands:{getAll:async()=>[{name:'toggleSpotlight',shortcut},{name:'toggleSpotlightNewTab',shortcut:''}]}});
+   expect([...document.querySelectorAll('#assigned-shortcuts dd')].map(n=>n.textContent)).toEqual(['Unavailable','Not assigned']);
  });
  it('displays shortcut strings literally as text',async()=>{
    await renderAssignedShortcuts(document,{commands:{getAll:async()=>[{name:'toggleSpotlight',shortcut:'<b>x</b>'}]}});

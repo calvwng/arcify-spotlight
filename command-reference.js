@@ -38,8 +38,9 @@ export async function renderAssignedShortcuts(document, api) {
         if (!Array.isArray(commands)) throw new Error('No shortcut assignments returned.');
         for (const [name, value] of values) {
             const matching = commands.filter(command => command.name === name);
-            value.textContent = matching.length !== 1 ? 'Unavailable'
-                : typeof matching[0].shortcut === 'string' && matching[0].shortcut.trim() ? matching[0].shortcut : 'Not assigned';
+            const shortcut = matching.length === 1 ? matching[0].shortcut : undefined;
+            value.textContent = shortcut === '' ? 'Not assigned'
+                : typeof shortcut === 'string' && shortcut.trim() ? shortcut : 'Unavailable';
         }
     } catch {
         for (const value of values.values()) value.textContent = 'Unavailable';
