@@ -1,3 +1,4 @@
+import { namedBrowserPageResult } from './named-browser-pages.js';
 import { isTransientActionResult } from './arcify-transient-actions-protocol.js';
 /**
  * Shared Component Logic - Common functionality between overlay.js and popup.js
@@ -73,7 +74,10 @@ export class SharedSpotlightLogic {
                     const folderCandidate = result => result.type === 'bookmark-folder-action' ? 1 : 0;
                     return folderCandidate(a) - folderCandidate(b) || actionMatchScore(b) - actionMatchScore(a);
                 });
-            return [...matchedActions, ...combined.filter(result => !isActionResult(result))];
+            // Reserve the explicit "browser <page>" namespace only. Keep the
+            // ordinary search, saved folders and existing tabs as separate choices.
+            const page = namedBrowserPageResult(query);
+            return [...(page ? [page] : []), ...matchedActions, ...combined.filter(result => !isActionResult(result))];
         }
         if (preferredAction && combined.includes(preferredAction) && isActionResult(preferredAction)) {
             return [preferredAction, ...combined.filter(result => result !== preferredAction)];
