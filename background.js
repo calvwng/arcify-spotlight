@@ -830,8 +830,28 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.runtime.onInstalled.addListener((details) => {
-    if (details.reason === 'install' || details.reason === 'update') {
+    if (details.reason === 'install') {
         chrome.tabs.create({ url: 'installation-onboarding.html' });
+        return;
+    }
+    if (details.reason !== 'update') return;
+
+    // Keep real version-update discovery, but don't replace the user's
+    // foreground tab. An unpacked same-version reload isn't a new setup.
+    // Chromium compares one to four integers, treating omitted trailing
+    // components as zero: https://developer.chrome.com/docs/extensions/reference/manifest/version
+    const normalizedVersion = value => {
+        if (typeof value !== 'string' || value.trim() !== value) return null;
+        const parts = value.split('.');
+        if (parts.length > 4 || parts.some(part => part.trim() !== part || !/^(0|[1-9][0-9]{0,4})$/.test(part) || Number(part) > 65535))
+            return null;
+        if (parts.every(part => part === '0')) return null;
+        return [...parts, '0', '0', '0'].slice(0, 4).join('.');
+    };
+    const previous = normalizedVersion(details.previousVersion);
+    const current = normalizedVersion(chrome.runtime.getManifest()?.version);
+    if (previous !== null && current !== null && previous !== current) {
+        chrome.tabs.create({ url: 'installation-onboarding.html', active: false });
     }
 });
 
