@@ -533,3 +533,26 @@ it('names each Space option from only its own current label, including after fil
  assertOption(1,literal,true,'.space-dot');
  expect(f.frame.postMessage.mock.calls.some(([m])=>['review','placeDirect'].includes(m.kind))).toBe(false);
 });
+
+it.each(['click','Enter'])('direct chooser %s dispatches the exact same-window Space once',async gesture=>{
+ const c={...context(),directEnabled:true};c.spaces.push({id:'b',bookmarkFolderId:'fb',name:'Research'});
+ const f=await compactFixture(c);vi.spyOn(document,'hasFocus').mockReturnValue(true);const taps=new Map();const add=window.EventTarget.prototype.addEventListener;vi.spyOn(window.EventTarget.prototype,'addEventListener').mockImplementation(function(type,fn,...args){if(type==='click'&&this.id?.startsWith('space-option-'))taps.set(this.id,fn);return add.call(this,type,fn,...args);});
+ f.click('space-menu-toggle');const search=document.getElementById('space-search');
+ search.value='rese';f.handlers.get('space-search:input')();
+ const places=()=>f.frame.postMessage.mock.calls.filter(([m])=>m.kind==='placeDirect').map(([m])=>m.target);
+ expect(places()).toEqual([]);
+ const key=(repeat=false)=>f.handlers.get('space-search:keydown')({isTrusted:true,key:'Enter',repeat,preventDefault(){},stopPropagation(){}});
+ key(true);expect(places()).toEqual([]);
+ if(gesture==='click')taps.get('space-option-0')({isTrusted:true});else key();
+ key();
+ f.handlers.get('choices:submit')({isTrusted:true,preventDefault(){}});
+ expect(places()).toEqual([{windowId:10,spaceId:'b',bookmarkFolderId:'fb'}]);
+});
+it('chooser preserves review-first placement for an explicitly different window',async()=>{
+ const c={...context(),directEnabled:true};c.spaces.push({id:'b',bookmarkFolderId:'fb',name:'Research'});c.windows.push({id:11,title:'Other'});
+ const f=await compactFixture(c);vi.spyOn(document,'hasFocus').mockReturnValue(true);const taps=new Map();const add=window.EventTarget.prototype.addEventListener;vi.spyOn(window.EventTarget.prototype,'addEventListener').mockImplementation(function(type,fn,...args){if(type==='click'&&this.id?.startsWith('space-option-'))taps.set(this.id,fn);return add.call(this,type,fn,...args);});
+ document.getElementById('window').value='11';f.handlers.get('window:change')({isTrusted:true});
+ f.click('space-menu-toggle');taps.get('space-option-1')({isTrusted:true});
+ expect(document.getElementById('space').value).toBe('b');
+ expect(f.frame.postMessage.mock.calls.some(([m])=>m.kind==='placeDirect')).toBe(false);
+});
