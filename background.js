@@ -254,6 +254,16 @@ function pairedLaunch(message, peerId) {
 }
 
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+    if (message?.type === 'arcifyOpenLittleArcSettings') {
+        (async () => {
+            const peerId = await arcifyBridge.getPeerId();
+            if (Object.keys(message).length !== 1 || !trustedSender(sender, peerId) ||
+                sender.url !== 'chrome-extension://' + peerId + '/options.html') return {opened:false};
+            await chrome.tabs.create({url:chrome.runtime.getURL('options.html#peek-heading')});
+            return {opened:true};
+        })().then(sendResponse, () => sendResponse({opened:false}));
+        return true;
+    }
     if (message?.type !== BRIDGE_TYPE) return false;
     (async () => {
         try {

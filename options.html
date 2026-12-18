@@ -30,12 +30,35 @@
             <p id="appearance-message" class="hint" role="status" aria-live="polite"></p>
         </section>
 
-        <section class="card" aria-labelledby="peek-heading">
-            <h2 id="peek-heading">Shift-click links</h2>
-            <label><input type="checkbox" id="peek-enabled"> Open Shift-clicked web links in Little Arc</label>
-            <p class="hint">Off by default. Pair both extensions, then Shift-click an ordinary link in the main webpage. Little Arc opens one real browser page; its header can move that same page into a Space. Sidebar selection keeps its existing behavior.</p>
-            <label><input type="checkbox" id="peek-iframe-enabled"> Use iframe Peek instead (experimental)</label>
-            <p class="hint">Source-page dimming and its strength are in Little Arc: More → Little Arc settings → Source page dimming. Your existing enabled setting is preserved.</p>
+        <section class="card little-arc-options" aria-labelledby="peek-heading">
+            <h2 id="peek-heading">Little Arc</h2>
+            <div class="little-arc-options__controls">
+                <div>
+                    <label class="little-arc-options__toggle">
+                        <input type="checkbox" id="peek-enabled" aria-describedby="peek-enabled-help">
+                        <span>Open Shift-clicked web links in Little Arc</span>
+                    </label>
+                    <p class="hint little-arc-options__toggle-help" id="peek-enabled-help">Pair both extensions, then Shift-click an ordinary link to open it in Little Arc. Sidebar selection keeps its existing behavior.</p>
+                </div>
+                <label class="little-arc-options__toggle">
+                    <input type="checkbox" id="peek-iframe-enabled">
+                    <span>Use iframe Peek instead (experimental)</span>
+                </label>
+                <div class="little-arc-options__dim">
+                    <label class="little-arc-options__toggle">
+                        <input type="checkbox" id="source-dim">
+                        <span>Dim the source page</span>
+                    </label>
+                    <div class="little-arc-options__dim-controls">
+                        <div class="little-arc-options__strength">
+                            <label for="dim-strength">Dimming strength (%)</label>
+                            <input type="number" id="dim-strength" min="15" max="100" step="1">
+                        </div>
+                        <button type="button" id="save-dim">Save dimming</button>
+                    </div>
+                    <p class="hint little-arc-options__status" id="dim-status" role="status"></p>
+                </div>
+            </div>
             <p class="hint">Optional Peek previews can be blocked by websites or sign-in requirements. Its explicit Little Arc fallback remains available. Opening actions use the verified current preview URL, or the original link when unavailable; form entries, JavaScript state and history are not transferred.</p>
             <p class="hint">Subframe links, named targets and pages that intercept clicks may need the Little Arc context menu. A webpage can cover or interfere with embedded controls. No security headers are bypassed.</p>
             <p id="peek-options-status" class="hint" role="status" aria-live="polite"></p>

@@ -148,6 +148,35 @@ form[aria-busy="true"] :disabled { cursor: wait; }
 dialog { background: var(--surface-bg); color: var(--text); border: 1px solid var(--border); border-radius: 16px; }
 dialog::backdrop { background: rgb(0 0 0 / 55%); }
 
+
+/* Scope the checkbox reset to Little Arc; text fields elsewhere stay full width. */
+.little-arc-options__controls { display: grid; gap: 14px; margin-bottom: 20px; }
+.little-arc-options__toggle { display: flex; align-items: flex-start; gap: 10px; margin: 0; cursor: pointer; }
+.little-arc-options__toggle input[type="checkbox"] {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin: 0.2em 0 0;
+    padding: 0;
+    cursor: pointer;
+}
+.little-arc-options__toggle-help { margin: 4px 0 0 26px; }
+.little-arc-options__dim {
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+}
+.little-arc-options__dim-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    margin: 10px 0 0 26px;
+}
+.little-arc-options__strength label { margin-bottom: 5px; }
+.little-arc-options__strength input { width: 7ch; min-width: 76px; padding: 9px 10px; }
+.little-arc-options__dim-controls button { padding: 9px 12px; }
+.little-arc-options__status { margin: 8px 0 0 26px; }
+.little-arc-options__status:empty, #peek-options-status:empty { display: none; }
 @media (max-width: 480px) {
     .settings { width: min(100% - 24px, 720px); margin: 24px auto; }
     .card { padding: 20px; }
