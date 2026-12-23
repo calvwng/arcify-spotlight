@@ -15,6 +15,14 @@ function fire(target, type, extra = {}) {
 }
 const type = query => { page.input.value = query; page.input.dispatchEvent(new Event('input', { bubbles: true })); };
 const reads = () => chromeMock.runtime.sendMessage.mock.calls.filter(([message]) => message?.action === 'arcifyTransientContext');
+// Native fan-out invalidates scope before a debounced renderer refresh.
+// Wait for a new read, then its response, without preparing a scope ourselves.
+async function waitForTransientRefresh(previousReads) {
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(previousReads), { interval: 10, timeout: 2000 });
+    await page.transientActions.ready;
+    await flush();
+    expect(page.transientActions.scope).not.toBeNull();
+}
 const mutations = () => external.mock.calls.filter(([, request]) => request.command === 'openTransient');
 beforeEach(() => {
     document.body.innerHTML = '<div id="spotlight-container"></div>'; handlers = new Set(); originals = [];
@@ -64,14 +72,14 @@ describe('native invalidation across the real background and newtab renderer', (
     });
     it('retires source-window context and refreshes the visible row before a fresh gesture', async () => {
         await mount(); const viewId = page.transientActions.scope.viewId, count = reads().length;
-        chromeMock.tabs.onUpdated.emit(10, { status: 'complete' }, { id: 10, windowId: 2 }); await settleEvents();
+        chromeMock.tabs.onUpdated.emit(10, { status: 'complete' }, { id: 10, windowId: 2 }); await waitForTransientRefresh(count);
         expect(reads().length).toBeGreaterThan(count); expect(page.transientActions.scope.viewId).not.toBe(viewId);
         expect(mutations()).toHaveLength(0); fire(page.input, 'keydown', { key: 'ArrowDown' }); fire(page.input, 'keydown'); await page.transientActions.operation;
         expect(mutations()).toHaveLength(1); expect(document.querySelector('[role="status"]').textContent).toContain('Opened in Little Arc');
     });
     it('broadcasts unknown-window/focus changes and refreshes every affected visible scope', async () => {
-        await mount(); const viewId = page.transientActions.scope.viewId;
-        chromeMock.windows.onFocusChanged.emit(2); await settleEvents();
+        await mount(); const viewId = page.transientActions.scope.viewId, count = reads().length;
+        chromeMock.windows.onFocusChanged.emit(2); await waitForTransientRefresh(count);
         expect(page.transientActions.scope.viewId).not.toBe(viewId); expect(mutations()).toHaveLength(0);
     });
     it.each(['pairing lookup', 'source attestation'])('keeps the newer renderer scope authoritative when an older %s completes late', async phase => {
