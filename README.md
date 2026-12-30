@@ -4,6 +4,11 @@ Spotlight-style search, an overlay, and a new-tab page for Chromium browsers.
 This fork adds an optional, explicitly paired connection to the Arcify sidebar;
 Spotlight can still run standalone.
 
+The Setup Guide opens on first installation. Actual version updates can open it
+in a background tab without interrupting the current page; same-version
+unpacked reloads do not reopen it. You can also open it explicitly in
+Spotlight Settings.
+
 ## Documentation
 
 - [Pairing: setup, usage, mechanics, limitations, and recovery](docs/ARCIFY-BRIDGE.md)
